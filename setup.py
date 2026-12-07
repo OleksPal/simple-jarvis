@@ -173,18 +173,40 @@ print(f"[{GREEN}OK{RESET}] ID найкращого мікрофона: {YELLOW}{
 Path("config").mkdir(parents=True, exist_ok=True)
 
 config_file_path = Path("config/jarvis.config.json")
-
 data = {
-    "microphone_id": int(best_microphone_id),
-    "use_cuda": is_cuda_gpu_enable(),
-    "speech_recognition_model": "small",
-    "sample_rate": best_microphone["sample_rate"],
-    "vad_threshold": 0.5,
-    "silence_duration": 0.7,
-    "pre_speech_duration": 0.3
+    "settings": {
+        "general":
+        {
+            "startup": True
+        },
+        "speech_recognition": {
+            "is_cuda_enable": is_cuda_gpu_enable(),
+            "use_cuda": is_cuda_gpu_enable(),
+            "model": "small",
+        },
+        "microphone": {
+            "microphone_id": int(best_microphone_id),
+            "sample_rate": best_microphone["sample_rate"],
+            "vad_threshold": 0.5,
+            "silence_duration": 0.7,
+            "pre_speech_duration": 0.3
+        },
+        "wakeword": {
+            "threshold": 0.5
+        },
+        "tts": {
+            "speed": 1.5,
+            "volume": 1
+        },
+        "command_resolver": {
+            "threshold": 0.8
+        }
+    }    
 }     
 
 with open("config/jarvis.config.json", "w", encoding="utf-8") as file:
+    json.dump(data, file, ensure_ascii=False, indent=4)
+with open("config/defaultjarvis.config.json", "w", encoding="utf-8") as file:
     json.dump(data, file, ensure_ascii=False, indent=4)
 
 print(f"[{GREEN}OK{RESET}] Створено конфіг файл: {config_file_path}")
