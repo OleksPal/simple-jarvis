@@ -27,32 +27,79 @@ from src.logger import get_logger
 
 logger = get_logger(__name__)
 
+from dataclasses import dataclass
+import json
+
+
 @dataclass
 class SpeechConfig:
-    microphone_id: int = 0
+    # General
+    startup: bool = True
+
+    # Speech recognition
+    is_cuda_enable: bool = False
     use_cuda: bool = False
-    model_size: str = "small"
+    model: str = "small"
+
+    # Microphone
+    microphone_id: int = 0
     sample_rate: int = 44100
     vad_threshold: float = 0.5
     silence_duration: float = 0.7
     pre_speech_duration: float = 0.3
 
+    # Wakeword
+    wakeword_threshold: float = 0.5
+
+    # TTS
+    tts_speed: float = 1.5
+    tts_volume: float = 1.0
+
+    # Command resolver
+    command_resolver_threshold: float = 0.8
+
 def load_setup(config_path):
     with open(config_path, "r", encoding="utf-8") as file:
         data = json.load(file)
 
+    settings = data.get("settings", {})
+
+    general = settings.get("general", {})
+    speech = settings.get("speech_recognition", {})
+    microphone = settings.get("microphone", {})
+    wakeword = settings.get("wakeword", {})
+    tts = settings.get("tts", {})
+    command_resolver = settings.get("command_resolver", {})
+
     config = SpeechConfig(
-        microphone_id=int(data.get("microphone_id", 0)), 
-        use_cuda=data.get("use_cuda", False), 
-        model_size=data.get("speech_recognition_model", "small"), 
-        sample_rate=data.get("sample_rate", 44100), 
-        vad_threshold=data.get("vad_threshold", 0.5), 
-        silence_duration=data.get("silence_duration", 0.7), 
-        pre_speech_duration=data.get("pre_speech_duration", 0.3)
+        # General
+        startup=general.get("startup", True),
+
+        # Speech recognition
+        is_cuda_enable=speech.get("is_cuda_enable", False),
+        use_cuda=speech.get("use_cuda", False),
+        model=speech.get("model", "small"),
+
+        # Microphone
+        microphone_id=int(microphone.get("microphone_id", 0)),
+        sample_rate=microphone.get("sample_rate", 44100),
+        vad_threshold=microphone.get("vad_threshold", 0.5),
+        silence_duration=microphone.get("silence_duration", 0.7),
+        pre_speech_duration=microphone.get("pre_speech_duration", 0.3),
+
+        # Wakeword
+        wakeword_threshold=wakeword.get("threshold", 0.5),
+
+        # TTS
+        tts_speed=tts.get("speed", 1.5),
+        tts_volume=tts.get("volume", 1.0),
+
+        # Command resolver
+        command_resolver_threshold=command_resolver.get("threshold", 0.8)
     )
 
     logger.info("Конфігураційний файл завантажено успішно.")
-            
+
     return config
 
 def setup_vad(vad_path: Path):
