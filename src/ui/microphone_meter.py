@@ -1,5 +1,4 @@
 
-import math
 import threading
 
 import customtkinter as ctk
@@ -115,20 +114,10 @@ class MicrophoneMeter(ctk.CTkFrame):
 
         def audio_callback(indata, frames, time_info, status):
 
-            if status:
-                pass
+            # Peak amplitude, similar to Windows endpoint metering.
+            peak = float(np.max(np.abs(indata)))
 
-            # Calculate RMS level
-            rms = float(np.sqrt(np.mean(indata ** 2)))
-
-            # Convert to dBFS
-            db = 20 * math.log10(max(rms, 1e-6))
-
-            # Normalize -60 dBFS to 0 and 0 dBFS to 1
-            level = max(
-                0.0,
-                min(1.0, (db + 60) / 60),
-            )
+            level = min(max(peak, 0.0), 1.0)
 
             with self.audio_lock:
                 self.audio_level = level
@@ -140,7 +129,10 @@ class MicrophoneMeter(ctk.CTkFrame):
                 samplerate=self.sample_rate,
                 channels=1,
                 dtype="float32",
-                blocksize=1024,
+
+                # Approximately 100 ms at 44100 Hz.
+                blocksize=max(1, int(self.sample_rate * 0.1)),
+
                 callback=audio_callback,
             )
 
@@ -187,6 +179,7 @@ class MicrophoneMeter(ctk.CTkFrame):
 
         with self.audio_lock:
             self.audio_level = 0.0
+            self.display_level = 0.0
 
         if hasattr(self, "meter"):
             self.meter.set(0)
@@ -208,18 +201,18 @@ class MicrophoneMeter(ctk.CTkFrame):
         if self.monitoring:
 
             with self.audio_lock:
-                target_level = self.audio_level
+                level = self.audio_level
 
-            # Smooth meter animation
-            self.display_level += (
-                target_level - self.display_level
-            ) * 0.35
-
-            level = self.display_level
+            # No artificial smoothing or averaging.
+            self.display_level = level
 
             self.meter.set(level)
 
-            if level < 0.35:
+            if level < 0.01:
+                color = "#22C55E"
+                text = "Очікування сигналу..."
+
+            elif level < 0.35:
                 color = "#22C55E"
                 text = "Низький рівень сигналу"
 
@@ -240,7 +233,7 @@ class MicrophoneMeter(ctk.CTkFrame):
             )
 
         self.after_id = self.after(
-            30,
+            50,
             self._schedule_update,
         )
 
