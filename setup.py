@@ -182,7 +182,7 @@ data = {
         "speech_recognition": {
             "is_cuda_enable": is_cuda_gpu_enable(),
             "use_cuda": is_cuda_gpu_enable(),
-            "model": "small",
+            "model_size": "small",
         },
         "microphone": {
             "microphone_id": int(best_microphone_id),
@@ -206,7 +206,7 @@ data = {
 
 with open("config/jarvis.config.json", "w", encoding="utf-8") as file:
     json.dump(data, file, ensure_ascii=False, indent=4)
-with open("config/defaultjarvis.config.json", "w", encoding="utf-8") as file:
+with open("config/default.jarvis.config.json", "w", encoding="utf-8") as file:
     json.dump(data, file, ensure_ascii=False, indent=4)
 
 print(f"[{GREEN}OK{RESET}] Створено конфіг файл: {config_file_path}")

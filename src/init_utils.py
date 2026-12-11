@@ -39,7 +39,7 @@ class SpeechConfig:
     # Speech recognition
     is_cuda_enable: bool = False
     use_cuda: bool = False
-    model: str = "small"
+    model_size: str = "small"
 
     # Microphone
     microphone_id: int = 0
@@ -78,7 +78,7 @@ def load_setup(config_path):
         # Speech recognition
         is_cuda_enable=speech.get("is_cuda_enable", False),
         use_cuda=speech.get("use_cuda", False),
-        model=speech.get("model", "small"),
+        model_size=speech.get("model_size", "small"),
 
         # Microphone
         microphone_id=int(microphone.get("microphone_id", 0)),

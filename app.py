@@ -8,6 +8,7 @@ from PIL import Image, ImageDraw
 
 from src.ui.command_row import CommandRow
 from src.ui.command_settings import CommandSettings
+from src.ui.app_settings import AppSettings
 from src.command_manager import load_commands, load_enabled_commands, save_commands, get_phrases
 from src.logger import setup_logger
 from src.ui.log_console import LogConsole
@@ -52,6 +53,8 @@ class App(ctk.CTk):
         self.rows = {}
         self.selected_command = None
 
+        self.config = init_utils.load_setup(CONFIG_PATH)
+
         # Create tabs
         self.tabview = ctk.CTkTabview(
             self,
@@ -90,11 +93,13 @@ class App(ctk.CTk):
         )
 
         self.command_center_tab = self.tabview.add("Центр керування")
-        self.commands_tab = self.tabview.add("Команди")        
+        self.commands_tab = self.tabview.add("Команди")
+        self.settings_tab = self.tabview.add("Налаштування")   
 
         # Build the interface
         self._configure_layout()
         self._create_command_list()
+        self._create_command_settings_panel()
         self._create_settings_panel()
 
         # Populate command list
@@ -207,6 +212,31 @@ class App(ctk.CTk):
     )
     
     def _create_settings_panel(self):
+        self.settings_container = ctk.CTkFrame(
+            self.settings_tab,
+            fg_color="transparent",
+        )
+
+        self.settings_container.pack(
+            fill="both",
+            expand=True,
+            padx=10,
+            pady=10,
+        )
+
+        self.settings_view = AppSettings(
+            master=self.settings_container,
+            on_save=self.save_config,
+        )
+
+        self.settings_view.pack(
+            fill="both",
+            expand=True,
+        )
+
+        self.settings_view.show_settings(self.config)
+
+    def _create_command_settings_panel(self):
         self.settings_container = ctk.CTkFrame(
             self.commands_tab,
             fg_color="transparent",
@@ -630,6 +660,47 @@ class App(ctk.CTk):
             self.tray_icon.stop()
 
         self.after(0, self.destroy)
+
+    def save_config(self, config):
+
+        self.config = config
+
+        data = {
+            "settings": {
+                "general": {
+                    "startup": config.startup,
+                },
+                "speech_recognition": {
+                    "is_cuda_enable": config.is_cuda_enable,
+                    "use_cuda": config.use_cuda,
+                    "model_size": config.model_size,
+                },
+                "microphone": {
+                    "microphone_id": config.microphone_id,
+                    "sample_rate": config.sample_rate,
+                    "vad_threshold": config.vad_threshold,
+                    "silence_duration": config.silence_duration,
+                    "pre_speech_duration": config.pre_speech_duration,
+                },
+                "wakeword": {
+                    "threshold": config.wakeword_threshold,
+                },
+                "tts": {
+                    "speed": config.tts_speed,
+                    "volume": config.tts_volume,
+                },
+                "command_resolver": {
+                    "threshold": config.command_resolver_threshold,
+                },
+            }
+        }
+
+        import json
+
+        with open(CONFIG_PATH, "w", encoding="utf-8") as file:
+            json.dump(data, file, indent=4)
+
+        return True
 
 if __name__ == "__main__":
     ctk.set_appearance_mode("dark")
