@@ -4,12 +4,15 @@ import customtkinter as ctk
 from CTkMessagebox import CTkMessagebox
 
 from src.init_utils import SpeechConfig  # Adjust import to your project
+from src.ui.microphone_meter import MicrophoneMeter
 
 
 class AppSettings(ctk.CTkFrame):
 
-    def __init__(self, master, on_save=None, on_cancel=None, **kwargs):
+    def __init__(self, master, on_save=None, on_cancel=None, get_input_endpoints=None, **kwargs):
         super().__init__(master, **kwargs)
+
+        self.get_input_endpoints = get_input_endpoints
 
         self.on_save_callback = on_save
         self.on_cancel_callback = on_cancel
@@ -86,7 +89,7 @@ class AppSettings(ctk.CTkFrame):
         self._build_form()
 
     def get_config(self):
-        config = self.copy_config(self.current_config)
+        return self._collect_config()
 
     # --------------------------------------------------
     # Form construction
@@ -142,15 +145,7 @@ class AppSettings(ctk.CTkFrame):
         # Microphone
         self._add_section("Мікрофон")
 
-        self._add_integer_input(
-            "microphone_id",
-            "ID мікрофона",
-        )
-
-        self._add_integer_input(
-            "sample_rate",
-            "Частота дискретизації",
-        )
+        self._add_microphone_selector()
 
         self._add_slider(
             "vad_threshold",
@@ -438,6 +433,9 @@ class AppSettings(ctk.CTkFrame):
 
             setattr(config, key, value)
 
+        config.microphone_id = self.selected_endpoint["index"]
+        config.sample_rate = self.selected_endpoint["sample_rate"]
+
         return config
 
     # --------------------------------------------------
@@ -446,19 +444,43 @@ class AppSettings(ctk.CTkFrame):
 
     def validate_fields(self):
 
-        for key in ("microphone_id", "sample_rate"):
+        # Ensure a microphone is selected
+        if self.selected_endpoint is None:
+            return False
 
-            try:
-                value = int(self.controls[key].get())
+        # Ensure microphone information is valid
+        try:
+            microphone_id = int(self.selected_endpoint["index"])
+            sample_rate = int(self.selected_endpoint["sample_rate"])
 
-                if value < 0:
-                    return False
-
-                if key == "sample_rate" and value == 0:
-                    return False
-
-            except ValueError:
+            if microphone_id < 0 or sample_rate <= 0:
                 return False
+
+        except (KeyError, ValueError, TypeError):
+            return False
+
+        # Validate sliders
+        for key in (
+            "vad_threshold",
+            "silence_duration",
+            "pre_speech_duration",
+            "wakeword_threshold",
+            "tts_speed",
+            "tts_volume",
+            "command_resolver_threshold",
+        ):
+            try:
+                value = float(self.controls[key].get())
+
+                if value <= 0:
+                    return False
+
+            except (ValueError, TypeError, KeyError):
+                return False
+
+        # Validate model
+        if self.controls["model_size"].get() not in ("base", "small"):
+            return False
 
         return True
 
@@ -523,6 +545,134 @@ class AppSettings(ctk.CTkFrame):
             tts_volume=config.tts_volume,
             command_resolver_threshold=config.command_resolver_threshold,
         )
+
+    def _add_microphone_selector(self):
+
+        frame = ctk.CTkFrame(
+            self.content_frame,
+            fg_color="transparent",
+        )
+
+        frame.pack(
+            fill="x",
+            padx=25,
+            pady=10,
+        )
+
+        ctk.CTkLabel(
+            frame,
+            text="Мікрофон:",
+            font=ctk.CTkFont(size=13, weight="bold"),
+        ).pack(anchor="w", pady=(0, 5))
+
+        # Get available microphones
+        try:
+            self.microphone_endpoints = self.get_input_endpoints()
+        except Exception as exc:
+            self.microphone_endpoints = []
+            print(f"Microphone discovery failed: {exc}")
+
+        self.microphone_options = {
+            f"{endpoint['name']} ({endpoint['index']})": endpoint
+            for endpoint in self.microphone_endpoints
+        }
+
+        # Find currently configured microphone
+        selected_endpoint = next(
+            (
+                endpoint
+                for endpoint in self.microphone_endpoints
+                if endpoint["index"] == self.current_config.microphone_id
+            ),
+            None,
+        )
+
+        if selected_endpoint is None and self.microphone_endpoints:
+            selected_endpoint = self.microphone_endpoints[0]
+
+            self.current_config.microphone_id = selected_endpoint["index"]
+            self.current_config.sample_rate = selected_endpoint["sample_rate"]
+
+        self.selected_endpoint = selected_endpoint
+
+        selected_label = (
+            f"{selected_endpoint['name']} ({selected_endpoint['index']})"
+            if selected_endpoint else "Мікрофон не знайдено"
+        )
+
+        self.microphone_var = ctk.StringVar(value=selected_label)
+
+        self.microphone_dropdown = ctk.CTkOptionMenu(
+            frame,
+            variable=self.microphone_var,
+            values=list(self.microphone_options.keys()) or ["Мікрофон не знайдено"],
+            command=self.on_microphone_change,
+        )
+
+        self.microphone_dropdown.pack(
+            fill="x",
+            pady=(0, 5),
+        )
+
+        if not self.microphone_options:
+            self.microphone_dropdown.configure(state="disabled")
+
+        self.sample_rate_label = ctk.CTkLabel(
+            frame,
+            text=(
+                f"Частота дискретизації: {selected_endpoint['sample_rate']} Hz"
+                if selected_endpoint else "Частота дискретизації: невідома"
+            ),
+            text_color="gray60",
+            font=ctk.CTkFont(size=11),
+        )
+
+        self.sample_rate_label.pack(
+            anchor="w",
+            pady=(0, 5),
+        )
+
+        # Live microphone visualization
+        self.microphone_meter = MicrophoneMeter(
+            master=frame,
+            device_index=(
+                selected_endpoint["index"]
+                if selected_endpoint else None
+            ),
+            sample_rate=(
+                selected_endpoint["sample_rate"]
+                if selected_endpoint else 44100
+            ),
+        )
+
+        self.microphone_meter.pack(
+            fill="x",
+            pady=(5, 0),
+        )
+
+
+    def on_microphone_change(self, value):
+
+        endpoint = self.microphone_options.get(value)
+
+        if endpoint is None:
+            return
+
+        self.selected_endpoint = endpoint
+
+        self.current_config.microphone_id = endpoint["index"]
+        self.current_config.sample_rate = endpoint["sample_rate"]
+
+        self.sample_rate_label.configure(
+            text=f"Частота дискретизації: {endpoint['sample_rate']} Hz"
+        )
+
+        self.microphone_meter.set_device(
+            device_index=endpoint["index"],
+            sample_rate=endpoint["sample_rate"],
+        )
+
+        self.update_save_button()
 
     # --------------------------------------------------
     # Cancel

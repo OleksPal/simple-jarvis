@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw
 from src.ui.command_row import CommandRow
 from src.ui.command_settings import CommandSettings
 from src.ui.app_settings import AppSettings
+from src.check_microphone import get_input_endpoints
 from src.command_manager import load_commands, load_enabled_commands, save_commands, get_phrases
 from src.logger import setup_logger
 from src.ui.log_console import LogConsole
@@ -227,6 +228,7 @@ class App(ctk.CTk):
         self.settings_view = AppSettings(
             master=self.settings_container,
             on_save=self.save_config,
+            get_input_endpoints=get_input_endpoints,
         )
 
         self.settings_view.pack(
