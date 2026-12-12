@@ -1,11 +1,18 @@
 
 import customtkinter as ctk
+from ctkfontawesome import icon_to_ctkimage
 
 from CTkMessagebox import CTkMessagebox
 
-from src.init_utils import SpeechConfig  # Adjust import to your project
+from src.init_utils import SpeechConfig
+from src.ui.tooltip import ToolTip
 from src.ui.microphone_meter import MicrophoneMeter
 
+question_icon = icon_to_ctkimage(
+    "circle-question",
+    fill="#FFFFFF",
+    scale_to_width=12
+)
 
 class AppSettings(ctk.CTkFrame):
 
@@ -126,19 +133,69 @@ class AppSettings(ctk.CTkFrame):
         # Speech recognition
         self._add_section("Розпізнавання мовлення")
 
-        self._add_checkbox(
-            "is_cuda_enable",
-            "Увімкнути CUDA",
+        # Use CUDA
+        use_cuda_header = ctk.CTkFrame(
+            self.content_frame,
+            fg_color="transparent",
+        )
+
+        use_cuda_header.pack(
+            anchor="w",
+            padx=25,
+            pady=7,
         )
 
         self._add_checkbox(
             "use_cuda",
             "Використовувати CUDA",
+            parent=use_cuda_header,
+            state="normal" if self.current_config.is_cuda_enable else "disabled"
+        )
+
+        self._add_help_icon(
+            use_cuda_header,
+            "Визначає, чи використовувати відеокарту NVIDIA для обробки аудіо "
+            "замість процесора (CPU). Увімкнення може значно прискорити "
+            "розпізнавання мовлення та обробку команд, але потребує сумісної "
+            "відеокарти NVIDIA та додаткової відеопам'яті. Якщо вимкнено, "
+            "обробка виконуватиметься на процесорі.",
+        ).pack(
+            side="left",
+            padx=(6, 0),
+        )
+
+        # FasterWhisper model size
+        use_cuda_header = ctk.CTkFrame(
+            self.content_frame,
+            fg_color="transparent",
+        )
+
+        use_cuda_header.pack(
+            anchor="w",
+            padx=25,
+            pady=(5, 0),
+        )
+
+        ctk.CTkLabel(
+            use_cuda_header,
+            text="Розмір моделі розпізнавання мовлення",
+            font=ctk.CTkFont(size=13),
+        ).pack(side="left")
+
+        self._add_help_icon(
+            use_cuda_header,
+            "Визначає розмір моделі, яка використовується для перетворення мовлення на текст. " \
+            "Більша модель зазвичай забезпечує точніше розпізнавання, але потребує більше " \
+            "оперативної пам'яті та обчислювальних ресурсів і працює повільніше. " \
+            "Менша модель працює швидше та споживає менше ресурсів, але може " \
+            "допускати більше помилок.",
+        ).pack(
+            side="left",
+            padx=(6, 0),
         )
 
         self._add_dropdown(
             "model_size",
-            "Модель розпізнавання",
             ["base", "small"],
         )
 
@@ -147,33 +204,145 @@ class AppSettings(ctk.CTkFrame):
 
         self._add_microphone_selector()
 
+        # VAD
+        vad_header = ctk.CTkFrame(
+            self.content_frame,
+            fg_color="transparent",
+        )
+
+        vad_header.pack(
+            anchor="w",
+            padx=25,
+            pady=(5, 0),
+        )
+
+        ctk.CTkLabel(
+            vad_header,
+            text="Поріг реєстрації мовлення",
+            font=ctk.CTkFont(size=13),
+        ).pack(side="left")
+
+        self._add_help_icon(
+            vad_header,
+            "Визначає чутливість системи до голосу. Нижче значення допомагає краще виявляти " \
+            "тихе мовлення, але може спричиняти реакцію на фонові шуми. Вище значення зменшує " \
+            "вплив шумів, але може призвести до втрати тихих слів або початку фрази. " \
+            "Не впливає безпосередньо на швидкість обробки аудіо.",
+        ).pack(
+            side="left",
+            padx=(6, 0),
+        )
+
         self._add_slider(
             "vad_threshold",
-            "Поріг VAD",
             0.1,
             1.0,
         )
 
+        # Silence duration
+        silence_duration_header = ctk.CTkFrame(
+            self.content_frame,
+            fg_color="transparent",
+        )
+
+        silence_duration_header.pack(
+            anchor="w",
+            padx=25,
+            pady=(5, 0),
+        )
+
+        ctk.CTkLabel(
+            silence_duration_header,
+            text="Час очікування після мовлення",
+            font=ctk.CTkFont(size=13),
+        ).pack(side="left")
+
+        self._add_help_icon(
+            silence_duration_header,
+            "Визначає, скільки часу система чекатиме після завершення мовлення, " \
+            "перш ніж завершити запис і почати розпізнавання. Менше значення " \
+            "прискорює розпізнавання, але може обрізати фрази під час пауз. " \
+            "Більше значення дозволяє робити довші паузи, але збільшує час обробки.",
+        ).pack(
+            side="left",
+            padx=(6, 0),
+        )
+
         self._add_slider(
             "silence_duration",
-            "Тривалість тиші",
             0.1,
             5.0,
         )
 
+        # Pre speech duration
+        pre_speech_duration_header = ctk.CTkFrame(
+            self.content_frame,
+            fg_color="transparent",
+        )
+
+        pre_speech_duration_header.pack(
+            anchor="w",
+            padx=25,
+            pady=(5, 0),
+        )
+
+        ctk.CTkLabel(
+            pre_speech_duration_header,
+            text="Буфер перед мовленням",
+            font=ctk.CTkFont(size=13),
+        ).pack(side="left")
+
+        self._add_help_icon(
+            pre_speech_duration_header,
+            "Зберігає аудіо перед виявленням мовлення, щоб не обрізати початок фрази." \
+            "На початку розмови голос може бути тихішим, тому система не завжди одразу " \
+            "його розпізнає. Рекомендується залишити невелике значення, щоб зберегти " \
+            "перші звуки. Менше значення може трохи прискорити подальше розпізнавання, " \
+            "але є ризик обрізання перших звуків.",
+        ).pack(
+            side="left",
+            padx=(6, 0),
+        )
+
         self._add_slider(
             "pre_speech_duration",
-            "Тривалість перед мовленням",
             0.1,
             5.0,
         )
 
         # Wakeword
-        self._add_section("Ключове слово")
+        self._add_section("Активація")
+
+        wakeword_header = ctk.CTkFrame(
+            self.content_frame,
+            fg_color="transparent",
+        )
+
+        wakeword_header.pack(
+            anchor="w",
+            padx=25,
+            pady=(5, 0),
+        )
+
+        ctk.CTkLabel(
+            wakeword_header,
+            text="Поріг розпізнавання ключового слова",
+            font=ctk.CTkFont(size=13),
+        ).pack(side="left")
+
+        self._add_help_icon(
+            wakeword_header,
+            "Визначає чутливість розпізнавання ключового слова для активації асистента. " \
+            "Нижче значення полегшує виявлення ключового слова, але може спричиняти " \
+            "випадкову активацію. Вище значення зменшує кількість хибних спрацьовувань, " \
+            "але вимагає чіткішої вимови ключового слова.",
+        ).pack(
+            side="left",
+            padx=(6, 0),
+        )
 
         self._add_slider(
             "wakeword_threshold",
-            "Поріг активації",
             0.1,
             1.0,
         )
@@ -181,16 +350,70 @@ class AppSettings(ctk.CTkFrame):
         # TTS
         self._add_section("Синтез мовлення (TTS)")
 
+        # TTS/Speed
+        tts_speed_header = ctk.CTkFrame(
+            self.content_frame,
+            fg_color="transparent",
+        )
+
+        tts_speed_header.pack(
+            anchor="w",
+            padx=25,
+            pady=(5, 0),
+        )
+
+        ctk.CTkLabel(
+            tts_speed_header,
+            text="Швидкість відтворення",
+            font=ctk.CTkFont(size=13),
+        ).pack(side="left")
+
+        self._add_help_icon(
+            tts_speed_header,
+            "Визначає швидкість відтворення голосу асистента. " \
+            "Нижче значення робить мовлення повільнішим і чіткішим, вище — швидшим. " \
+            "Збільште швидкість, щоб скоротити час озвучення відповідей.",
+        ).pack(
+            side="left",
+            padx=(6, 0),
+        )
+
         self._add_slider(
             "tts_speed",
-            "Швидкість мовлення",
             0.1,
             2.0,
         )
 
+        # TTS/Volume
+        tts_volume_header = ctk.CTkFrame(
+            self.content_frame,
+            fg_color="transparent",
+        )
+
+        tts_volume_header.pack(
+            anchor="w",
+            padx=25,
+            pady=(5, 0),
+        )
+
+        ctk.CTkLabel(
+            tts_volume_header,
+            text="Гучність",
+            font=ctk.CTkFont(size=13),
+        ).pack(side="left")
+
+        self._add_help_icon(
+            tts_volume_header,
+            "Регулює гучність голосу асистента під час озвучення відповідей. " \
+            "Збільште значення, щоб зробити голос гучнішим, або зменште, щоб зробити " \
+            "його тихішим.",
+        ).pack(
+            side="left",
+            padx=(6, 0),
+        )
+
         self._add_slider(
             "tts_volume",
-            "Гучність",
             0.1,
             2.0,
         )
@@ -198,9 +421,38 @@ class AppSettings(ctk.CTkFrame):
         # Command resolver
         self._add_section("Обробка команд")
 
+        # Threshold
+        resolver_threshold_header = ctk.CTkFrame(
+            self.content_frame,
+            fg_color="transparent",
+        )
+
+        resolver_threshold_header.pack(
+            anchor="w",
+            padx=25,
+            pady=(5, 0),
+        )
+
+        ctk.CTkLabel(
+            resolver_threshold_header,
+            text="Точність розпізнавання голосової команди",
+            font=ctk.CTkFont(size=13),
+        ).pack(side="left")
+
+        self._add_help_icon(
+            resolver_threshold_header,
+            "Визначає, наскільки точно голосова команда повинна відповідати одній " \
+            "із доступних команд, щоб асистент її виконав. Нижче значення дозволяє " \
+            "розпізнавати більш приблизні формулювання, але збільшує ризик виконання " \
+            "неправильної команди. Вище значення вимагає точнішого формулювання, " \
+            "але може призвести до того, що система не розпізнає команду.",
+        ).pack(
+            side="left",
+            padx=(6, 0),
+        )
+        
         self._add_slider(
             "command_resolver_threshold",
-            "Поріг розпізнавання команди",
             0.1,
             1.0,
         )
@@ -236,28 +488,33 @@ class AppSettings(ctk.CTkFrame):
             pady=(0, 10),
         )
 
-    def _add_checkbox(self, key, label):
+    def _add_checkbox(self, key, label, parent=None, state="normal"):
+
+        if parent is None:
+            parent = self.content_frame
 
         variable = ctk.BooleanVar(
             value=getattr(self.current_config, key)
         )
 
         checkbox = ctk.CTkCheckBox(
-            self.content_frame,
+            parent,
             text=label,
             variable=variable,
             command=self.update_save_button,
+            state=state,
         )
 
         checkbox.pack(
             anchor="w",
-            padx=25,
-            pady=7,
+            padx=5 if parent != self.content_frame else 25,
+            pady=0 if parent != self.content_frame else 7,
+            side="left" if parent != self.content_frame else "top",
         )
 
         self.controls[key] = variable
 
-    def _add_dropdown(self, key, label, values):
+    def _add_dropdown(self, key, values):
 
         frame = ctk.CTkFrame(
             self.content_frame,
@@ -268,15 +525,6 @@ class AppSettings(ctk.CTkFrame):
             fill="x",
             padx=25,
             pady=7,
-        )
-
-        ctk.CTkLabel(
-            frame,
-            text=label,
-            font=ctk.CTkFont(size=13),
-        ).pack(
-            anchor="w",
-            pady=(0, 5),
         )
 
         variable = ctk.StringVar(
@@ -336,7 +584,7 @@ class AppSettings(ctk.CTkFrame):
 
         self.controls[key] = entry
 
-    def _add_slider(self, key, label, minimum, maximum):
+    def _add_slider(self, key, minimum, maximum):
 
         frame = ctk.CTkFrame(
             self.content_frame,
@@ -346,52 +594,22 @@ class AppSettings(ctk.CTkFrame):
         frame.pack(
             fill="x",
             padx=25,
-            pady=10,
+            pady=(0, 5),
         )
 
-        # Label and current value
-        header = ctk.CTkFrame(
-            frame,
-            fg_color="transparent",
-        )
-
-        header.pack(fill="x")
-
-        ctk.CTkLabel(
-            header,
-            text=label,
-            font=ctk.CTkFont(size=13),
-        ).pack(side="left")
-
-        value_label = ctk.CTkLabel(
-            header,
-            text=f"{getattr(self.current_config, key):.2f}",
-            text_color="gray60",
-            font=ctk.CTkFont(size=13),
-        )
-
-        value_label.pack(side="right")
-
-        self.value_labels[key] = value_label
-
-        # Slider
         slider = ctk.CTkSlider(
             frame,
             from_=minimum,
             to=maximum,
-            number_of_steps=(
-                int(round((maximum - minimum) * 100))
-            ),
-            command=lambda value, k=key: self.on_slider_change(
-                k, value
-            ),
+            number_of_steps=int(round((maximum - minimum) * 100)),
+            command=lambda value, k=key: self.on_slider_change(k, value),
         )
 
         slider.set(getattr(self.current_config, key))
 
         slider.pack(
             fill="x",
-            pady=(5, 0),
+            pady=(0, 0),
         )
 
         self.controls[key] = slider
@@ -561,7 +779,7 @@ class AppSettings(ctk.CTkFrame):
 
         ctk.CTkLabel(
             frame,
-            text="Мікрофон:",
+            text="Оберіть мікрофон",
             font=ctk.CTkFont(size=13, weight="bold"),
         ).pack(anchor="w", pady=(0, 5))
 
@@ -617,21 +835,6 @@ class AppSettings(ctk.CTkFrame):
         if not self.microphone_options:
             self.microphone_dropdown.configure(state="disabled")
 
-        self.sample_rate_label = ctk.CTkLabel(
-            frame,
-            text=(
-                f"Частота дискретизації: {selected_endpoint['sample_rate']} Hz"
-                if selected_endpoint else "Частота дискретизації: невідома"
-            ),
-            text_color="gray60",
-            font=ctk.CTkFont(size=11),
-        )
-
-        self.sample_rate_label.pack(
-            anchor="w",
-            pady=(0, 5),
-        )
-
         # Live microphone visualization
         self.microphone_meter = MicrophoneMeter(
             master=frame,
@@ -663,16 +866,24 @@ class AppSettings(ctk.CTkFrame):
         self.current_config.microphone_id = endpoint["index"]
         self.current_config.sample_rate = endpoint["sample_rate"]
 
-        self.sample_rate_label.configure(
-            text=f"Частота дискретизації: {endpoint['sample_rate']} Hz"
-        )
-
         self.microphone_meter.set_device(
             device_index=endpoint["index"],
             sample_rate=endpoint["sample_rate"],
         )
 
         self.update_save_button()
+
+    def _add_help_icon(self, parent, tooltip_text):
+        help_icon = ctk.CTkLabel(
+            parent,
+            text="",
+            image=question_icon,
+            cursor="hand2",
+        )
+
+        ToolTip(help_icon, tooltip_text)
+
+        return help_icon
 
     # --------------------------------------------------
     # Cancel

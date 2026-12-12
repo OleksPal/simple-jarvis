@@ -43,7 +43,7 @@ class App(ctk.CTk):
 
         self.title("Jarvis")
         self.geometry("950x600")
-        self.minsize(800, 500)
+        self.minsize(950, 600)
 
         self.protocol("WM_DELETE_WINDOW", self.hide_to_tray)
         self.tray_icon = None
