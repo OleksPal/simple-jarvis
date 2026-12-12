@@ -196,7 +196,7 @@ class AppSettings(ctk.CTkFrame):
 
         self._add_dropdown(
             "model_size",
-            ["base", "small"],
+            ["tiny", "base", "small"],
         )
 
         # Microphone
@@ -237,6 +237,7 @@ class AppSettings(ctk.CTkFrame):
             "vad_threshold",
             0.1,
             1.0,
+            "%"
         )
 
         # Silence duration
@@ -259,7 +260,7 @@ class AppSettings(ctk.CTkFrame):
 
         self._add_help_icon(
             silence_duration_header,
-            "Визначає, скільки часу система чекатиме після завершення мовлення, " \
+            "Визначає, скільки секунд система чекатиме після завершення мовлення, " \
             "перш ніж завершити запис і почати розпізнавання. Менше значення " \
             "прискорює розпізнавання, але може обрізати фрази під час пауз. " \
             "Більше значення дозволяє робити довші паузи, але збільшує час обробки.",
@@ -272,6 +273,7 @@ class AppSettings(ctk.CTkFrame):
             "silence_duration",
             0.1,
             5.0,
+            "с"
         )
 
         # Pre speech duration
@@ -288,7 +290,7 @@ class AppSettings(ctk.CTkFrame):
 
         ctk.CTkLabel(
             pre_speech_duration_header,
-            text="Буфер перед мовленням",
+            text="Час запису перед початком мовленням",
             font=ctk.CTkFont(size=13),
         ).pack(side="left")
 
@@ -308,6 +310,7 @@ class AppSettings(ctk.CTkFrame):
             "pre_speech_duration",
             0.1,
             5.0,
+            "с"
         )
 
         # Wakeword
@@ -345,6 +348,7 @@ class AppSettings(ctk.CTkFrame):
             "wakeword_threshold",
             0.1,
             1.0,
+            "%"
         )
 
         # TTS
@@ -380,8 +384,9 @@ class AppSettings(ctk.CTkFrame):
 
         self._add_slider(
             "tts_speed",
-            0.1,
-            2.0,
+            0.5,
+            3.0,            
+            "х"
         )
 
         # TTS/Volume
@@ -414,8 +419,9 @@ class AppSettings(ctk.CTkFrame):
 
         self._add_slider(
             "tts_volume",
-            0.1,
-            2.0,
+            0.0,
+            3.0,            
+            "%"
         )
 
         # Command resolver
@@ -454,7 +460,8 @@ class AppSettings(ctk.CTkFrame):
         self._add_slider(
             "command_resolver_threshold",
             0.1,
-            1.0,
+            1.0,            
+            "%"
         )
 
         self.update_save_button()
@@ -584,7 +591,7 @@ class AppSettings(ctk.CTkFrame):
 
         self.controls[key] = entry
 
-    def _add_slider(self, key, minimum, maximum):
+    def _add_slider(self, key, minimum, maximum, suffix=""):
 
         frame = ctk.CTkFrame(
             self.content_frame,
@@ -594,23 +601,93 @@ class AppSettings(ctk.CTkFrame):
         frame.pack(
             fill="x",
             padx=25,
-            pady=(0, 5),
+            pady=0,
         )
 
-        slider = ctk.CTkSlider(
+        initial_value = getattr(self.current_config, key)
+        display_value = initial_value * 100 if suffix == "%" else initial_value
+
+        text=(
+            f"{display_value:.0f}{suffix}"
+            if suffix == "%"
+            else f"{display_value:.2f}{suffix}"
+        )
+
+        # Slider row
+        slider_row = ctk.CTkFrame(
             frame,
+            fg_color="transparent",
+        )
+
+        slider_row.pack(
+            fill="x",
+            pady=0,
+        )
+
+        # Slider
+        slider = ctk.CTkSlider(
+            slider_row,
             from_=minimum,
             to=maximum,
             number_of_steps=int(round((maximum - minimum) * 100)),
-            command=lambda value, k=key: self.on_slider_change(k, value),
+            command=lambda value, k=key, s=suffix: self.on_slider_change(k, value, s),
         )
 
-        slider.set(getattr(self.current_config, key))
+        slider.set(initial_value)
 
         slider.pack(
+            side="left",
             fill="x",
-            pady=(0, 0),
+            expand=True,
         )
+
+        # Current value
+        value_label = ctk.CTkLabel(
+            slider_row,
+            text=text,
+            font=ctk.CTkFont(size=16, weight="bold"),
+            text_color="gray60",
+            width=50,
+        )
+
+        value_label.pack(
+            side="right",
+            padx=(10, 0),
+        )
+
+        self.value_labels[key] = value_label
+
+        # Minimum and maximum values
+        limits_frame = ctk.CTkFrame(
+            frame,
+            fg_color="transparent",
+        )
+
+        limits_frame.pack(
+            fill="x",
+            padx=(7, 7),
+            pady=0,
+        )
+
+        min_display = minimum * 100 if suffix == "%" else minimum
+        max_display = maximum * 100 if suffix == "%" else maximum
+
+        min_text = f"{min_display:.0f}" if suffix == "%" else f"{min_display:.2f}"
+        max_text = f"{max_display:.0f}" if suffix == "%" else f"{max_display:.2f}"
+
+        ctk.CTkLabel(
+            limits_frame,
+            text=f"{min_text}{suffix}",
+            font=ctk.CTkFont(size=11),
+            text_color="gray60",
+        ).pack(side="left")
+
+        ctk.CTkLabel(
+            limits_frame,
+            text=f"{max_text}{suffix}",
+            font=ctk.CTkFont(size=11),
+            text_color="gray60",
+        ).pack(side="right", padx = (0, 60))
 
         self.controls[key] = slider
 
@@ -618,13 +695,19 @@ class AppSettings(ctk.CTkFrame):
     # Value handling
     # --------------------------------------------------
 
-    def on_slider_change(self, key, value):
+    def on_slider_change(self, key, value, suffix=""):
 
         value = round(float(value), 2)
 
-        self.value_labels[key].configure(
-            text=f"{value:.2f}"
+        display_value = value * 100 if suffix == "%" else value
+
+        text = (
+            f"{display_value:.0f}{suffix}"
+            if suffix == "%"
+            else f"{display_value:.2f}{suffix}"
         )
+
+        self.value_labels[key].configure(text=text)
 
         self.update_save_button()
 
@@ -697,7 +780,7 @@ class AppSettings(ctk.CTkFrame):
                 return False
 
         # Validate model
-        if self.controls["model_size"].get() not in ("base", "small"):
+        if self.controls["model_size"].get() not in ("tiny", "base", "small"):
             return False
 
         return True
