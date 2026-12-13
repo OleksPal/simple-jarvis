@@ -4,9 +4,13 @@ from ctkfontawesome import icon_to_ctkimage
 
 from CTkMessagebox import CTkMessagebox
 
-from src.init_utils import SpeechConfig
+from src.init_utils import SpeechConfig, load_setup
 from src.ui.tooltip import ToolTip
 from src.ui.microphone_meter import MicrophoneMeter
+
+from pathlib import Path
+
+DEFAULT_CONFIG_PATH = Path("config/default.jarvis.config.json")
 
 question_icon = icon_to_ctkimage(
     "circle-question",
@@ -54,6 +58,23 @@ class AppSettings(ctk.CTkFrame):
 
         self.footer.grid_columnconfigure(0, weight=1)
 
+        self.default_button = ctk.CTkButton(
+            self.footer,
+            text="За замовчуванням",
+            width=145,
+            fg_color="transparent",
+            border_width=1,
+            text_color=("gray10", "gray90"),
+            hover_color=("gray80", "gray25"),
+            command=self.load_default_settings,
+        )
+        self.default_button.grid(
+            row=0,
+            column=1,
+            padx=(10, 0),
+            pady=12,
+        )
+
         self.cancel_button = ctk.CTkButton(
             self.footer,
             text="Скасувати",
@@ -66,8 +87,8 @@ class AppSettings(ctk.CTkFrame):
         )
         self.cancel_button.grid(
             row=0,
-            column=1,
-            padx=(10, 8),
+            column=2,
+            padx=(10, 10),
             pady=12,
         )
 
@@ -80,7 +101,7 @@ class AppSettings(ctk.CTkFrame):
         )
         self.save_button.grid(
             row=0,
-            column=2,
+            column=3,
             padx=(0, 20),
             pady=12,
         )
@@ -738,6 +759,24 @@ class AppSettings(ctk.CTkFrame):
         config.sample_rate = self.selected_endpoint["sample_rate"]
 
         return config
+
+    def load_default_settings(self):
+
+        try:
+            default_config = load_setup(DEFAULT_CONFIG_PATH)
+
+            self.current_config = self.copy_config(default_config)
+
+            # Rebuild controls using default values
+            self._build_form()
+
+            # Update save button state
+            self.update_save_button()
+
+        except Exception as exc:
+            self.show_error(
+                f"Не вдалося завантажити налаштування за замовчуванням:\n{exc}"
+            )
 
     # --------------------------------------------------
     # Validation and save
