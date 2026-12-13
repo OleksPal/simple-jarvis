@@ -119,7 +119,7 @@ class AppSettings(ctk.CTkFrame):
         ).pack(
             anchor="w",
             padx=20,
-            pady=(15, 5),
+            pady=(5, 0),
         )
 
         # General

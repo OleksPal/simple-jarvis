@@ -46,7 +46,7 @@ class App(ctk.CTk):
         self.minsize(950, 600)
 
         self.protocol("WM_DELETE_WINDOW", self.hide_to_tray)
-        self.tray_icon = None
+        self.tray_icon = None        
 
         # Application state
         self.enabled_commands = load_enabled_commands(COMMANDS_PATH)
@@ -146,6 +146,11 @@ class App(ctk.CTk):
 
         # Persistent resources, reused across Start/Stop cycles.
         self.assistant_resources = {}
+
+        threading.Thread(
+            target=self.create_tray_icon,
+            daemon=True
+        ).start()
 
         # Start the assistant after the GUI has had time to appear.
         self.after(100, self.start_assistant)
@@ -613,12 +618,6 @@ class App(ctk.CTk):
     def hide_to_tray(self):
         # Hide the window instead of closing it
         self.withdraw()
-
-        if self.tray_icon is None:
-            threading.Thread(
-                target=self.create_tray_icon,
-                daemon=True
-            ).start()
 
     def create_tray_icon(self):
         # Create a simple tray icon image
