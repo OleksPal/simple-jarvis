@@ -55,9 +55,9 @@ command_processing_icon = icon_to_ctkimage(
 )
 
 default_icon = icon_to_ctkimage(
-    "rotate-left",
+    "history",
     fill="#FFFFFF",
-    scale_to_width=13
+    scale_to_width=15
 )
 
 save_icon = icon_to_ctkimage(
@@ -73,6 +73,11 @@ cancel_icon = icon_to_ctkimage(
 )
 
 class AppSettings(ctk.CTkFrame):
+    MODEL_SIZE_OPTIONS = {
+        "tiny": "Крихітна",
+        "base": "Базова",
+        "small": "Маленька",
+    }
 
     def __init__(self, master, on_save=None, on_cancel=None, get_input_endpoints=None, **kwargs):
         super().__init__(master, **kwargs)
@@ -274,7 +279,7 @@ class AppSettings(ctk.CTkFrame):
 
         self._add_dropdown(
             "model_size",
-            ["tiny", "base", "small"],
+            self.MODEL_SIZE_OPTIONS,
         )
 
         # Microphone
@@ -622,7 +627,7 @@ class AppSettings(ctk.CTkFrame):
 
         self.controls[key] = variable
 
-    def _add_dropdown(self, key, values):
+    def _add_dropdown(self, key, options):
 
         frame = ctk.CTkFrame(
             self.content_frame,
@@ -635,15 +640,35 @@ class AppSettings(ctk.CTkFrame):
             pady=7,
         )
 
-        variable = ctk.StringVar(
-            value=getattr(self.current_config, key)
-        )
+        # Internal value -> translated label
+        display_options = {
+            value: label
+            for value, label in options.items()
+        }
+
+        # Translated label -> internal value
+        reverse_options = {
+            label: value
+            for value, label in options.items()
+        }
+
+        current_value = getattr(self.current_config, key)
+        current_display = display_options[current_value]
+
+        variable = ctk.StringVar(value=current_display)
+
+        def on_change(selected_label):
+            internal_value = reverse_options[selected_label]
+
+            setattr(self.current_config, key, internal_value)
+
+            self.update_save_button()
 
         dropdown = ctk.CTkOptionMenu(
             frame,
             variable=variable,
-            values=values,
-            command=lambda _: self.update_save_button(),
+            values=list(reverse_options.keys()),
+            command=on_change,
         )
 
         dropdown.pack(anchor="w")
@@ -818,6 +843,9 @@ class AppSettings(ctk.CTkFrame):
 
         for key, control in self.controls.items():
 
+            if key == "model_size":
+                continue
+
             if isinstance(control, ctk.BooleanVar):
                 value = control.get()
 
@@ -899,7 +927,7 @@ class AppSettings(ctk.CTkFrame):
                 return False
 
         # Validate model
-        if self.controls["model_size"].get() not in ("tiny", "base", "small"):
+        if self.current_config.model_size not in self.MODEL_SIZE_OPTIONS:
             return False
 
         return True
