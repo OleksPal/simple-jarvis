@@ -15,7 +15,61 @@ DEFAULT_CONFIG_PATH = Path("config/default.jarvis.config.json")
 question_icon = icon_to_ctkimage(
     "circle-question",
     fill="#FFFFFF",
-    scale_to_width=12
+    scale_to_width=14
+)
+
+common_icon = icon_to_ctkimage(
+    "gear",
+    fill="#FFFFFF",
+    scale_to_width=16
+)
+
+speech_detection_icon = icon_to_ctkimage(
+    "comment-dots",
+    fill="#FFFFFF",
+    scale_to_width=18
+)
+
+microphone_icon = icon_to_ctkimage(
+    "microphone",
+    fill="#FFFFFF",
+    scale_to_width=13
+)
+
+activation_icon = icon_to_ctkimage(
+    "play",
+    fill="#FFFFFF",
+    scale_to_width=13
+)
+
+tts_icon = icon_to_ctkimage(
+    "language",
+    fill="#FFFFFF",
+    scale_to_width=18
+)
+
+command_processing_icon = icon_to_ctkimage(
+    "gears",
+    fill="#FFFFFF",
+    scale_to_width=22
+)
+
+default_icon = icon_to_ctkimage(
+    "rotate-left",
+    fill="#FFFFFF",
+    scale_to_width=13
+)
+
+save_icon = icon_to_ctkimage(
+    "floppy-disk",
+    fill="white",
+    scale_to_width=14
+)
+
+cancel_icon = icon_to_ctkimage(
+    "ban",
+    fill="white",
+    scale_to_width=13
 )
 
 class AppSettings(ctk.CTkFrame):
@@ -60,6 +114,7 @@ class AppSettings(ctk.CTkFrame):
 
         self.default_button = ctk.CTkButton(
             self.footer,
+            image=default_icon,
             text="За замовчуванням",
             width=145,
             fg_color="transparent",
@@ -77,6 +132,7 @@ class AppSettings(ctk.CTkFrame):
 
         self.cancel_button = ctk.CTkButton(
             self.footer,
+            image=cancel_icon,
             text="Скасувати",
             width=110,
             fg_color="transparent",
@@ -94,6 +150,7 @@ class AppSettings(ctk.CTkFrame):
 
         self.save_button = ctk.CTkButton(
             self.footer,
+            image=save_icon,
             text="Зберегти",
             width=120,
             command=self.save_settings,
@@ -144,15 +201,15 @@ class AppSettings(ctk.CTkFrame):
         )
 
         # General
-        self._add_section("Загальні")
+        self._add_section("Загальні", common_icon)
 
         self._add_checkbox(
             "startup",
-            "Запускати Jarvis при старті",
+            "Запускати Jarvis при старті системи",
         )
 
         # Speech recognition
-        self._add_section("Розпізнавання мовлення")
+        self._add_section("Розпізнавання мовлення", speech_detection_icon)
 
         # Use CUDA
         use_cuda_header = ctk.CTkFrame(
@@ -221,7 +278,7 @@ class AppSettings(ctk.CTkFrame):
         )
 
         # Microphone
-        self._add_section("Мікрофон")
+        self._add_section("Мікрофон", microphone_icon)
 
         self._add_microphone_selector()
 
@@ -335,7 +392,7 @@ class AppSettings(ctk.CTkFrame):
         )
 
         # Wakeword
-        self._add_section("Активація")
+        self._add_section("Активація", activation_icon)
 
         wakeword_header = ctk.CTkFrame(
             self.content_frame,
@@ -373,7 +430,7 @@ class AppSettings(ctk.CTkFrame):
         )
 
         # TTS
-        self._add_section("Синтез мовлення (TTS)")
+        self._add_section("Синтез мовлення (TTS)", tts_icon)
 
         # TTS/Speed
         tts_speed_header = ctk.CTkFrame(
@@ -446,7 +503,7 @@ class AppSettings(ctk.CTkFrame):
         )
 
         # Command resolver
-        self._add_section("Обробка команд")
+        self._add_section("Обробка команд", command_processing_icon)
 
         # Threshold
         resolver_threshold_header = ctk.CTkFrame(
@@ -491,21 +548,44 @@ class AppSettings(ctk.CTkFrame):
     # UI helpers
     # --------------------------------------------------
 
-    def _add_section(self, title):
+    def _add_section(self, title, icon=None):
 
-        ctk.CTkLabel(
+        # Header container
+        header = ctk.CTkFrame(
             self.content_frame,
+            fg_color="transparent",
+        )
+
+        header.pack(
+            fill="x",
+            padx=20,
+            pady=(20, 8),
+        )
+
+        # Section icon
+        if icon:
+            ctk.CTkLabel(
+                header,
+                text="",
+                image=icon,
+            ).pack(
+                side="left",
+                padx=(0, 8),
+            )
+
+        # Section title
+        ctk.CTkLabel(
+            header,
             text=title,
             font=ctk.CTkFont(
                 size=16,
                 weight="bold",
             ),
         ).pack(
-            anchor="w",
-            padx=20,
-            pady=(20, 8),
+            side="left",
         )
 
+        # Separator
         ctk.CTkFrame(
             self.content_frame,
             height=2,
