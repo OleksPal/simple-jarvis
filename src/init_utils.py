@@ -50,6 +50,8 @@ class SpeechConfig:
 
     # Wakeword
     wakeword_threshold: float = 0.5
+    command_start_timeout: float = 15.0
+    follow_up_timeout: float = 15.0
 
     # TTS
     tts_speed: float = 1.5
@@ -89,6 +91,8 @@ def load_setup(config_path):
 
         # Wakeword
         wakeword_threshold=wakeword.get("threshold", 0.5),
+        command_start_timeout=wakeword.get("command_start_timeout", 15.0),
+        follow_up_timeout=wakeword.get("follow_up_timeout", 15.0), 
 
         # TTS
         tts_speed=tts.get("speed", 1.5),
@@ -174,15 +178,14 @@ def start_loop(
         encoded_options,
         commands,
         voice,
+        command_start_timeout = 15.0,
+        follow_up_timeout = 15.0,        
         stop_event=None,
         status_callback=None,
     ):
     def set_status(status):
         if status_callback:
             status_callback(status)
-
-    FOLLOW_UP_TIMEOUT = 15.0
-    COMMAND_START_TIMEOUT = 5.0
     
     while stop_event is None or not stop_event.is_set():
         set_status("Слухаю")
@@ -218,7 +221,7 @@ def start_loop(
             logger.info("Слухаю...")
 
             if follow_up_deadline is None:
-                start_timeout = COMMAND_START_TIMEOUT
+                start_timeout = command_start_timeout
             else:
                 remaining = follow_up_deadline - time.monotonic()
 
@@ -226,7 +229,7 @@ def start_loop(
                     logger.info("Режим зчитування команди завершено.")
                     break
 
-                start_timeout = min(COMMAND_START_TIMEOUT, remaining)
+                start_timeout = min(command_start_timeout, remaining)
 
             audio = record_audio(
                 vad_model,
@@ -287,4 +290,4 @@ def start_loop(
                 execute_command(commands[command_name])
 
             cleanup_memory()
-            follow_up_deadline = time.monotonic() + FOLLOW_UP_TIMEOUT
+            follow_up_deadline = time.monotonic() + follow_up_timeout

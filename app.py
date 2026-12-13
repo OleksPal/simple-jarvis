@@ -488,8 +488,8 @@ class App(ctk.CTk):
             return None
 
         # Speech recognition
-        if "speech_model" not in resources:
-            resources["speech_model"] = (
+        if "speech_model_size" not in resources:
+            resources["speech_model_size"] = (
                 init_utils.setup_speech_recognition(config.model_size)
             )
 
@@ -515,6 +515,12 @@ class App(ctk.CTk):
         # Wake-word detector
         if "wakeword_model" not in resources:
             resources["wakeword_model"] = init_utils.setup_wake_word()
+
+        if "command_start_timeout" not in resources:
+            resources["command_start_timeout"] = config.command_start_timeout
+
+        if "follow_up_timeout" not in resources:
+            resources["follow_up_timeout"] = config.follow_up_timeout
 
         return resources
 
@@ -548,13 +554,15 @@ class App(ctk.CTk):
 
             init_utils.start_loop(
                 config=resources["config"],
-                speech_recognition_model=resources["speech_model"],
+                speech_recognition_model=resources["speech_model_size"],
                 wakeword_model=resources["wakeword_model"],
                 resolver_model=resources["resolver_model"],
                 vad_model=resources["vad_model"],
                 encoded_options=encoded_options,
                 commands=commands,
                 voice=resources["voice"],
+                command_start_timeout=resources["command_start_timeout"],
+                follow_up_timeout=resources["follow_up_timeout"], 
                 stop_event=stop_event,
                 status_callback=self._report_status,
             )
@@ -685,6 +693,8 @@ class App(ctk.CTk):
                 },
                 "wakeword": {
                     "threshold": config.wakeword_threshold,
+                    "command_start_timeout": config.command_start_timeout,                
+                    "follow_up_timeout": config.follow_up_timeout
                 },
                 "tts": {
                     "speed": config.tts_speed,

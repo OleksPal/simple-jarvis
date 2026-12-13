@@ -81,7 +81,7 @@ class AssistantControl(ctk.CTkFrame):
             title_frame,
             image=microphone_icon,
             compound="left",
-            text="  Хей, Джарвіс ",
+            text="  Хей, Джарвіс* ",
             font=ctk.CTkFont(size=12),
             text_color=("gray35", "gray75"),
             fg_color=("gray90", "gray20"),

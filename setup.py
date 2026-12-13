@@ -188,11 +188,13 @@ data = {
             "microphone_id": int(best_microphone_id),
             "sample_rate": best_microphone["sample_rate"],
             "vad_threshold": 0.5,
-            "silence_duration": 0.7,
-            "pre_speech_duration": 0.3
+            "silence_duration": 5.0,
+            "pre_speech_duration": 1.0
         },
         "wakeword": {
-            "threshold": 0.5
+            "threshold": 0.5,
+            "command_start_timeout": 15.0,
+            "follow_up_timeout": 15.0
         },
         "tts": {
             "speed": 1.5,

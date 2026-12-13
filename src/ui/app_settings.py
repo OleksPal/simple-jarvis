@@ -301,7 +301,7 @@ class AppSettings(ctk.CTkFrame):
 
         ctk.CTkLabel(
             vad_header,
-            text="Поріг реєстрації мовлення",
+            text="Поріг виявлення мовлення",
             font=ctk.CTkFont(size=13),
         ).pack(side="left")
 
@@ -320,7 +320,46 @@ class AppSettings(ctk.CTkFrame):
             "vad_threshold",
             0.1,
             1.0,
-            "%"
+            "%",
+            99
+        )
+
+        # Pre speech duration
+        pre_speech_duration_header = ctk.CTkFrame(
+            self.content_frame,
+            fg_color="transparent",
+        )
+
+        pre_speech_duration_header.pack(
+            anchor="w",
+            padx=25,
+            pady=(5, 0),
+        )
+
+        ctk.CTkLabel(
+            pre_speech_duration_header,
+            text="Час запису перед початком мовлення",
+            font=ctk.CTkFont(size=13),
+        ).pack(side="left")
+
+        self._add_help_icon(
+            pre_speech_duration_header,
+            "Зберігає аудіо перед виявленням мовлення, щоб не обрізати початок фрази." \
+            "На початку розмови голос може бути тихішим, тому система не завжди одразу " \
+            "його розпізнає. Рекомендується залишити невелике значення, щоб зберегти " \
+            "перші звуки. Менше значення може трохи прискорити подальше розпізнавання, " \
+            "але є ризик обрізання перших звуків.",
+        ).pack(
+            side="left",
+            padx=(6, 0),
+        )
+
+        self._add_slider(
+            "pre_speech_duration",
+            0.0,
+            5.0,
+            "с",
+            20
         )
 
         # Silence duration
@@ -354,46 +393,10 @@ class AppSettings(ctk.CTkFrame):
 
         self._add_slider(
             "silence_duration",
-            0.1,
-            5.0,
-            "с"
-        )
-
-        # Pre speech duration
-        pre_speech_duration_header = ctk.CTkFrame(
-            self.content_frame,
-            fg_color="transparent",
-        )
-
-        pre_speech_duration_header.pack(
-            anchor="w",
-            padx=25,
-            pady=(5, 0),
-        )
-
-        ctk.CTkLabel(
-            pre_speech_duration_header,
-            text="Час запису перед початком мовленням",
-            font=ctk.CTkFont(size=13),
-        ).pack(side="left")
-
-        self._add_help_icon(
-            pre_speech_duration_header,
-            "Зберігає аудіо перед виявленням мовлення, щоб не обрізати початок фрази." \
-            "На початку розмови голос може бути тихішим, тому система не завжди одразу " \
-            "його розпізнає. Рекомендується залишити невелике значення, щоб зберегти " \
-            "перші звуки. Менше значення може трохи прискорити подальше розпізнавання, " \
-            "але є ризик обрізання перших звуків.",
-        ).pack(
-            side="left",
-            padx=(6, 0),
-        )
-
-        self._add_slider(
-            "pre_speech_duration",
-            0.1,
-            5.0,
-            "с"
+            0.0,
+            15.0,
+            "с",
+            60
         )
 
         # Wakeword
@@ -431,7 +434,81 @@ class AppSettings(ctk.CTkFrame):
             "wakeword_threshold",
             0.1,
             1.0,
-            "%"
+            "%",
+            99
+        )
+
+        # Сommand start timeout
+        command_start_timeout_header = ctk.CTkFrame(
+            self.content_frame,
+            fg_color="transparent",
+        )
+
+        command_start_timeout_header.pack(
+            anchor="w",
+            padx=25,
+            pady=(5, 0),
+        )
+
+        ctk.CTkLabel(
+            command_start_timeout_header,
+            text="Час очікування початку команди після активації",
+            font=ctk.CTkFont(size=13),
+        ).pack(side="left")
+
+        self._add_help_icon(
+            command_start_timeout_header,
+            "Визначає, скільки секунд Jarvis чекатиме на початок голосової команди після " \
+            "активації. Якщо за цей час мовлення не буде виявлено, Jarvis припинить " \
+            "прослуховування та повернеться до очікування ключової фрази.",
+        ).pack(
+            side="left",
+            padx=(6, 0),
+        )
+
+        self._add_slider(
+            "command_start_timeout",
+            1.0,
+            60.0,
+            "с",
+            236
+        )
+
+        # Follow up timeout
+        follow_up_timeout_header = ctk.CTkFrame(
+            self.content_frame,
+            fg_color="transparent",
+        )
+
+        follow_up_timeout_header.pack(
+            anchor="w",
+            padx=25,
+            pady=(5, 0),
+        )
+
+        ctk.CTkLabel(
+            follow_up_timeout_header,
+            text="Час очікування наступної команди",
+            font=ctk.CTkFont(size=13),
+        ).pack(side="left")
+
+        self._add_help_icon(
+            follow_up_timeout_header,
+            "Визначає, скільки секунд Jarvis залишатиметься в режимі прослуховування після " \
+            "виконання команди. Протягом цього часу можна давати наступні команди без " \
+            "повторення ключової фрази. Після завершення часу Jarvis повернеться до " \
+            "очікування ключової фрази. Таймер поновлюється після кожної обробленої команди.",
+        ).pack(
+            side="left",
+            padx=(6, 0),
+        )
+
+        self._add_slider(
+            "follow_up_timeout",
+            1.0,
+            60.0,
+            "с",
+            236
         )
 
         # TTS
@@ -467,9 +544,10 @@ class AppSettings(ctk.CTkFrame):
 
         self._add_slider(
             "tts_speed",
-            0.5,
+            0.1,
             3.0,            
-            "х"
+            "х",
+            58
         )
 
         # TTS/Volume
@@ -504,7 +582,8 @@ class AppSettings(ctk.CTkFrame):
             "tts_volume",
             0.0,
             3.0,            
-            "%"
+            "x",
+            60
         )
 
         # Command resolver
@@ -524,7 +603,7 @@ class AppSettings(ctk.CTkFrame):
 
         ctk.CTkLabel(
             resolver_threshold_header,
-            text="Точність розпізнавання голосової команди",
+            text="Поріг розпізнавання голосової команди",
             font=ctk.CTkFont(size=13),
         ).pack(side="left")
 
@@ -544,7 +623,8 @@ class AppSettings(ctk.CTkFrame):
             "command_resolver_threshold",
             0.1,
             1.0,            
-            "%"
+            "%",
+            99
         )
 
         self.update_save_button()
@@ -717,7 +797,7 @@ class AppSettings(ctk.CTkFrame):
 
         self.controls[key] = entry
 
-    def _add_slider(self, key, minimum, maximum, suffix=""):
+    def _add_slider(self, key, minimum, maximum, suffix="", steps=100):
 
         frame = ctk.CTkFrame(
             self.content_frame,
@@ -755,7 +835,7 @@ class AppSettings(ctk.CTkFrame):
             slider_row,
             from_=minimum,
             to=maximum,
-            number_of_steps=int(round((maximum - minimum) * 100)),
+            number_of_steps=steps,
             command=lambda value, k=key, s=suffix: self.on_slider_change(k, value, s),
         )
 
@@ -909,6 +989,8 @@ class AppSettings(ctk.CTkFrame):
 
         # Validate sliders
         for key in (
+            "command_start_timeout",
+            "follow_up_timeout",
             "vad_threshold",
             "silence_duration",
             "pre_speech_duration",
@@ -919,9 +1001,6 @@ class AppSettings(ctk.CTkFrame):
         ):
             try:
                 value = float(self.controls[key].get())
-
-                if value <= 0:
-                    return False
 
             except (ValueError, TypeError, KeyError):
                 return False
@@ -983,6 +1062,8 @@ class AppSettings(ctk.CTkFrame):
             is_cuda_enable=config.is_cuda_enable,
             use_cuda=config.use_cuda,
             model_size=config.model_size,
+            command_start_timeout=config.command_start_timeout,
+            follow_up_timeout=config.follow_up_timeout,
             microphone_id=config.microphone_id,
             sample_rate=config.sample_rate,
             vad_threshold=config.vad_threshold,
