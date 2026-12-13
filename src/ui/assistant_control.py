@@ -1,6 +1,12 @@
 
 import customtkinter as ctk
+from ctkfontawesome import icon_to_ctkimage
 
+microphone_icon = icon_to_ctkimage(
+    "microphone",
+    fill="#FFFFFF",
+    scale_to_width=12
+)
 
 class AssistantControl(ctk.CTkFrame):
     STATUS_CONFIG = {
@@ -54,15 +60,38 @@ class AssistantControl(ctk.CTkFrame):
             pady=14,
         )
 
-        ctk.CTkLabel(
+        title_frame = ctk.CTkFrame(
             info_frame,
+            fg_color="transparent",
+        )
+
+        title_frame.pack(anchor="w")
+
+        ctk.CTkLabel(
+            title_frame,
             text="Jarvis",
             font=ctk.CTkFont(
                 family="Arial",
                 size=18,
                 weight="bold",
             ),
-        ).pack(anchor="w")
+        ).pack(side="left")
+
+        activation_badge = ctk.CTkLabel(
+            title_frame,
+            image=microphone_icon,
+            compound="left",
+            text="  Хей, Джарвіс ",
+            font=ctk.CTkFont(size=12),
+            text_color=("gray35", "gray75"),
+            fg_color=("gray90", "gray20"),
+            corner_radius=6,
+        )
+
+        activation_badge.pack(
+            side="left",
+            padx=(12, 0),
+        )
 
         status_frame = ctk.CTkFrame(
             info_frame,

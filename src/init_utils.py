@@ -156,7 +156,7 @@ def setup_wake_word():
     MELSPEC_PATH = WAKEWORD_DIR / "melspectrogram.onnx"
     EMBEDDING_PATH = WAKEWORD_DIR / "embedding_model.onnx"
 
-    logger.info("Wake-word модель завантажено успішно.")
+    logger.info("Модель розпізнавання активації завантажено успішно.")
 
     return WakeWordModel(
         wakeword_models=[str(WAKEWORD_PATH)],
