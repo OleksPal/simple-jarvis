@@ -20,7 +20,7 @@ def create_speech_recognition_model(model_size = "small", device = "cpu"):
         print(f"[{GREEN}OK{RESET}] NVIDIA GPU виявлено. Налаштування використання CUDA...")
 
         return WhisperModel(
-            model_size,
+            f"./resources/whisper_models/{model_size}",
             device="cuda",
             compute_type="int8",
             local_files_only=True
@@ -36,7 +36,7 @@ def create_speech_recognition_model(model_size = "small", device = "cpu"):
     print(f"[{GREEN}OK{RESET}] CPU ядра для розпізнавання голосу: {cpu_threads} фізичних ядер")
 
     return WhisperModel(
-        model_size,
+        f"./resources/whisper_models/{model_size}",
         device="cpu",
         compute_type="int8",
         cpu_threads=cpu_threads,

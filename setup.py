@@ -78,6 +78,24 @@ print(f"[{GREEN}OK{RESET}] Модель розпізнавання команд 
 print()
 
 # ---------------------------------------------------------------------------
+# Download speech recognition models
+# ---------------------------------------------------------------------------
+
+from faster_whisper.utils import download_model
+
+models = ["tiny", "base", "small"]
+
+for name in models:
+    path = download_model(
+        name,
+        output_dir=f"./resources/whisper_models/{name}"
+    )
+    print(f"{name}: {path}")
+
+print(f"[{GREEN}OK{RESET}] Модель розпізнавання голосу готова до використання")
+print()
+
+# ---------------------------------------------------------------------------
 # Find the best microphone
 # ---------------------------------------------------------------------------
 
