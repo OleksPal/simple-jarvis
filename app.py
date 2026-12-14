@@ -145,7 +145,17 @@ class App(ctk.CTk):
         self.assistant_events = queue.Queue()
 
         # Persistent resources, reused across Start/Stop cycles.
-        self.assistant_resources = {}
+        self.assistant_resources = {
+            "vad_model": None,
+            "speech_model": None,
+            "speech_model_size": None,
+            "speech_device": None,
+            "voice": None,
+            "tts_device": None,
+            "resolver_model": None,
+            "wakeword_model": None,
+            "command_resolver_threshold": 0.8,
+        }
 
         threading.Thread(
             target=self.create_tray_icon,
@@ -462,68 +472,111 @@ class App(ctk.CTk):
             self.assistant_stop_event.set()
         else:
             self.start_assistant()
-
-    def _get_assistant_resources(self, stop_event):
-        """Load each expensive resource once and reuse it."""
-
+    
+    def _get_assistant_resources(self, config, stop_event):
         resources = self.assistant_resources
 
         def should_stop():
             return stop_event.is_set()
 
-        # Configuration
-        if "config" not in resources:
-            resources["config"] = init_utils.load_setup(CONFIG_PATH)
-
-        if should_stop():
-            return None
-
-        config = resources["config"]
-
-        # Voice activity detection
-        if "vad_model" not in resources:
+        # VAD: never reload unless missing.
+        if resources["vad_model"] is None:
             resources["vad_model"] = init_utils.setup_vad(VAD_PATH)
 
         if should_stop():
             return None
 
-        # Speech recognition
-        if "speech_model_size" not in resources:
-            resources["speech_model_size"] = (
-                init_utils.setup_speech_recognition(config.model_size)
+        # Whisper: reload only if size or device changed.
+        desired_size = config.model_size
+        desired_device = "cuda" if config.use_cuda else "cpu"
+
+        whisper_changed = (
+            resources["speech_model"] is None
+            or resources["speech_model_size"] != desired_size
+            or resources["speech_device"] != desired_device
+        )
+
+        if whisper_changed:
+            logger.info("Replacing Whisper model...")
+
+            # Remove old model before allocating the new one.
+            old_model = resources["speech_model"]
+
+            resources["speech_model"] = None
+            resources["speech_model_size"] = None
+            resources["speech_device"] = None
+
+            del old_model
+
+            init_utils.cleanup_memory()
+
+            if should_stop():
+                return None
+
+            new_model = init_utils.setup_speech_recognition(
+                desired_size,
+                config.use_cuda,
             )
 
+            if should_stop():
+                del new_model
+                init_utils.cleanup_memory()
+                return None
+
+            resources["speech_model"] = new_model
+            resources["speech_model_size"] = desired_size
+            resources["speech_device"] = desired_device
+
         if should_stop():
             return None
 
-        # Text-to-speech
-        if "voice" not in resources:
-            resources["voice"] = init_utils.setup_tts(config.use_cuda)
+        # TTS: reload only when device changes.
+        if (
+            resources["voice"] is None
+            or resources["tts_device"] != config.use_cuda
+        ):
+            old_voice = resources["voice"]
+            resources["voice"] = None
+            resources["tts_device"] = None
+
+            del old_voice
+            init_utils.cleanup_memory()
+
+            if should_stop():
+                return None
+
+            new_voice = init_utils.setup_tts(config.use_cuda)
+
+            if should_stop():
+                del new_voice
+                init_utils.cleanup_memory()
+                return None
+
+            resources["voice"] = new_voice
+            resources["tts_device"] = config.use_cuda
+
+        resources["tts_speed"] = config.tts_speed
+        resources["tts_volume"] = config.tts_volume
 
         if should_stop():
             return None
 
-        # Semantic command resolver
-        if "resolver_model" not in resources:
+        # Semantic resolver: reuse.
+        if resources["resolver_model"] is None:
             resources["resolver_model"] = (
                 init_utils.setup_sentence_transformer()
             )
 
+        resources["command_resolver_threshold"] = config.command_resolver_threshold
+
         if should_stop():
             return None
 
-        # Wake-word detector
-        if "wakeword_model" not in resources:
+        # Wakeword detector: reuse.
+        if resources["wakeword_model"] is None:
             resources["wakeword_model"] = init_utils.setup_wake_word()
 
-        if "command_start_timeout" not in resources:
-            resources["command_start_timeout"] = config.command_start_timeout
-
-        if "follow_up_timeout" not in resources:
-            resources["follow_up_timeout"] = config.follow_up_timeout
-
         return resources
-
 
     def _assistant_worker(self, stop_event):
         failed = False
@@ -531,7 +584,12 @@ class App(ctk.CTk):
         try:
             self.assistant_events.put(("status", "Ініціалізація..."))
 
-            resources = self._get_assistant_resources(stop_event)
+            config = self.config
+
+            resources = self._get_assistant_resources(
+                config,
+                stop_event,
+            )
 
             # Stop may have been requested during model initialization.
             if resources is None or stop_event.is_set():
@@ -553,16 +611,19 @@ class App(ctk.CTk):
             self.assistant_events.put(("status", "Слухаю"))
 
             init_utils.start_loop(
-                config=resources["config"],
-                speech_recognition_model=resources["speech_model_size"],
+                config=config,
+                speech_recognition_model=resources["speech_model"],
                 wakeword_model=resources["wakeword_model"],
                 resolver_model=resources["resolver_model"],
                 vad_model=resources["vad_model"],
                 encoded_options=encoded_options,
                 commands=commands,
+                threshold=resources["command_resolver_threshold"],
                 voice=resources["voice"],
-                command_start_timeout=resources["command_start_timeout"],
-                follow_up_timeout=resources["follow_up_timeout"], 
+                speed=resources["tts_speed"],
+                volume=resources["tts_volume"],
+                command_start_timeout=config.command_start_timeout,
+                follow_up_timeout=config.follow_up_timeout,
                 stop_event=stop_event,
                 status_callback=self._report_status,
             )
@@ -612,6 +673,19 @@ class App(ctk.CTk):
             self.start_assistant()
 
         self.after(100, self._process_assistant_events)
+
+    def requires_restart(self, old, new):
+        """Check whether the running loop needs to restart."""
+
+        return any((
+            # Audio input configuration
+            old.microphone_id != new.microphone_id,
+            old.sample_rate != new.sample_rate,
+
+            # Whisper model configuration
+            old.model_size != new.model_size,
+            old.use_cuda != new.use_cuda,
+        ))
 
     @staticmethod
     def action_to_key(action_name):
@@ -672,7 +746,7 @@ class App(ctk.CTk):
 
     def save_config(self, config):
 
-        self.config = config
+        old_config = self.config
 
         data = {
             "settings": {
@@ -693,8 +767,8 @@ class App(ctk.CTk):
                 },
                 "wakeword": {
                     "threshold": config.wakeword_threshold,
-                    "command_start_timeout": config.command_start_timeout,                
-                    "follow_up_timeout": config.follow_up_timeout
+                    "command_start_timeout": config.command_start_timeout,
+                    "follow_up_timeout": config.follow_up_timeout,
                 },
                 "tts": {
                     "speed": config.tts_speed,
@@ -710,6 +784,11 @@ class App(ctk.CTk):
 
         with open(CONFIG_PATH, "w", encoding="utf-8") as file:
             json.dump(data, file, indent=4)
+
+        self.config = init_utils.load_setup(CONFIG_PATH)
+
+        if self.requires_restart(old_config, self.config):
+            self.restart_assistant_if_running()
 
         return True
 

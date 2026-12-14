@@ -86,7 +86,7 @@ def load_setup(config_path):
         microphone_id=int(microphone.get("microphone_id", 0)),
         sample_rate=microphone.get("sample_rate", 44100),
         vad_threshold=microphone.get("vad_threshold", 0.5),
-        silence_duration=microphone.get("silence_duration", 0.7),
+        silence_duration=microphone.get("silence_duration", 1.0),
         pre_speech_duration=microphone.get("pre_speech_duration", 0.3),
 
         # Wakeword
@@ -124,11 +124,20 @@ def setup_vad(vad_path: Path):
 
     return vad_model
 
-def setup_speech_recognition(speech_recognition_model_size):
-    model = create_speech_recognition_model(speech_recognition_model_size)
+def setup_speech_recognition(model_size, use_cuda):
+    device = "cuda" if use_cuda else "cpu"
 
-    logger.info("Модель для розпізнавання голосу завантажено успішно.")
-    
+    model = create_speech_recognition_model(
+        model_size,
+        device=device,
+    )
+
+    logger.info(
+        "Faster Whisper завантажено: %s, пристрій = %s",
+        model_size,
+        device,
+    )
+
     return model
 
 def setup_tts(use_cuda: bool):
@@ -177,7 +186,10 @@ def start_loop(
         vad_model,
         encoded_options,
         commands,
+        threshold,
         voice,
+        speed = 1.5,
+        volume = 1.0,
         command_start_timeout = 15.0,
         follow_up_timeout = 15.0,        
         stop_event=None,
@@ -195,7 +207,7 @@ def start_loop(
             wakeword_model=wakeword_model,
             device_id=config.microphone_id,
             sample_rate=config.sample_rate,
-            threshold=0.5,
+            threshold=config.wakeword_threshold,
             stop_event=stop_event,
         )
 
@@ -208,7 +220,7 @@ def start_loop(
 
         logger.info("Ключову фразу розпізнано!")
         set_status("Говорю")
-        speak(voice, "Слухаю")
+        speak(voice, "Слухаю", speed, volume)
 
         if stop_event is not None and stop_event.is_set():
             break
@@ -268,6 +280,7 @@ def start_loop(
                 phrases,
                 recognized_text,
                 commands,
+                threshold
             )
 
             if stop_event is not None and stop_event.is_set():
@@ -278,11 +291,11 @@ def start_loop(
                     "Невідома команда. Не зрозумів, повторіть ще раз"
                 )
                 set_status("Говорю")
-                speak(voice, "Не зрозумів, повторіть ще раз")
+                speak(voice, "Не зрозумів, повторіть ще раз", speed, volume)
             else:
                 logger.info(f"Виконую: {command_name}")
                 set_status("Говорю")
-                speak(voice, "Виконую")
+                speak(voice, "Виконую", speed, volume)
 
                 if stop_event is not None and stop_event.is_set():
                     break

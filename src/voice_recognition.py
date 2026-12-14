@@ -9,20 +9,21 @@ from faster_whisper import WhisperModel
 from src.utils import is_cuda_gpu_enable, GREEN, YELLOW, RED, RESET
 from src.command_resolver import find_best_command_match, encode_options
 
-def create_speech_recognition_model(model_size = "small"):
+def create_speech_recognition_model(model_size = "small", device = "cpu"):
     print("Розпочато налаштування системи розпізнавання голосу...")
     print()
 
     print(f"[{GREEN}OK{RESET}] Використовувана модель Whisper: {YELLOW}{model_size}{RESET}")
 
     # NVIDIA GPU
-    if is_cuda_gpu_enable():
+    if is_cuda_gpu_enable() and device == "cuda":
         print(f"[{GREEN}OK{RESET}] NVIDIA GPU виявлено. Налаштування використання CUDA...")
 
         return WhisperModel(
             model_size,
             device="cuda",
-            compute_type="int8"
+            compute_type="int8",
+            local_files_only=True
         )
 
     # CPU
@@ -39,7 +40,8 @@ def create_speech_recognition_model(model_size = "small"):
         device="cpu",
         compute_type="int8",
         cpu_threads=cpu_threads,
-        num_workers=1
+        num_workers=1,
+        local_files_only=True
     )
 
 def find_best_microphone(speech_recognition_model, file_list, etalon_text, resolver_model):
