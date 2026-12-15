@@ -23,36 +23,74 @@ class UnderlinedEntry(ctk.CTkFrame):
 
         self.grid_columnconfigure(0, weight=1)
 
+        # String variable
         self.variable = ctk.StringVar(value=value)
 
-        self.entry = ctk.CTkEntry(
+        # Entry container
+        self.container = ctk.CTkFrame(
             self,
+            fg_color="transparent",
+        )
+        self.container.grid(
+            row=0,
+            column=0,
+            sticky="ew",
+        )
+        self.container.grid_columnconfigure(0, weight=1)
+
+        # Standard CustomTkinter entry
+        self.entry = ctk.CTkEntry(
+            self.container,
             textvariable=self.variable,
-            font=ctk.CTkFont(size=font_size, weight="bold"),
+            font=ctk.CTkFont(
+                size=font_size,
+                weight="bold",
+            ),
             fg_color="transparent",
             border_width=0,
             corner_radius=0,
         )
-        self.entry.grid(row=0, column=0, sticky="ew")
+        self.entry.grid(
+            row=0,
+            column=0,
+            sticky="ew",
+        )
 
+        # Bottom underline
         self.underline = ctk.CTkFrame(
-            self,
+            self.container,
             height=2,
             fg_color=underline_color,
             corner_radius=0,
         )
         self.underline.grid(
-            row=1, column=0, sticky="ew", pady=(2, 0)
+            row=1,
+            column=0,
+            sticky="ew",
+            pady=(2, 0),
         )
 
-        self.entry.bind("<FocusIn>", self._on_focus_in)
-        self.entry.bind("<FocusOut>", self._on_focus_out)
+        # Focus events
+        self.entry.bind(
+            "<FocusIn>",
+            self._on_focus_in,
+        )
+        self.entry.bind(
+            "<FocusOut>",
+            self._on_focus_out,
+        )
 
     def _on_focus_in(self, event=None):
-        self.underline.configure(fg_color=self.active_color)
+        self.underline.configure(
+            fg_color=self.active_color,
+        )
 
     def _on_focus_out(self, event=None):
-        self.underline.configure(fg_color=self.underline_color)
+        self.underline.configure(
+            fg_color=self.underline_color,
+        )
+
+    # Public interface (same as original)
 
     def get(self):
         return self.variable.get().strip()
