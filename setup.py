@@ -195,7 +195,7 @@ data = {
     "settings": {
         "general":
         {
-            "startup": True
+            "startup": False
         },
         "speech_recognition": {
             "is_cuda_enable": is_cuda_gpu_enable(),
@@ -286,27 +286,10 @@ if not commands_file_path.exists():
 # ---------------------------------------------------------------------------
 
 current_folder = Path(__file__).resolve().parent
-script_path = current_folder / "app.py"
-
-# Windows Startup folder
-startup_folder = (
-    Path(os.environ["APPDATA"])
-    / "Microsoft"
-    / "Windows"
-    / "Start Menu"
-    / "Programs"
-    / "Startup"
-)
+script_path = current_folder / "app.pyw"
 
 # Desktop folder
 desktop_folder = Path(os.environ["USERPROFILE"]) / "Desktop"
-
-# Create shortcuts
-create_shortcut(
-    startup_folder / "Jarvis.lnk",
-    script_path,
-    current_folder
-)
 
 create_shortcut(
     desktop_folder / "Jarvis.lnk",
@@ -380,7 +363,7 @@ print(f"[{GREEN}OK{RESET}] Відтворюється голос!")
 speak(voice, "Тест голосу")
 
 print()
-print("Налаштування завершено! Тепер можете запустити Jarvis за допомогою app.py, або через ярлик на робочому столі")
+print("Налаштування завершено! Тепер можете запустити Jarvis за допомогою app.pyw, або через ярлик на робочому столі")
 print()
 input("Натисніть ENTER для виходу...")
 print()

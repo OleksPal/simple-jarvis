@@ -4,6 +4,7 @@ from pathlib import Path
 import threading
 import queue
 import pystray
+import os
 from PIL import Image, ImageDraw
 
 from src.ui.command_row import CommandRow
@@ -17,6 +18,7 @@ from src.ui.log_console import LogConsole
 from src.ui.assistant_control import AssistantControl
 
 import src.init_utils as init_utils
+from src.utils import create_shortcut, delete_shortcut
 
 logger = setup_logger()
 
@@ -499,7 +501,7 @@ class App(ctk.CTk):
         )
 
         if whisper_changed:
-            logger.info("Replacing Whisper model...")
+            logger.info("Заміна Whisper моделі...")
 
             # Remove old model before allocating the new one.
             old_model = resources["speech_model"]
@@ -777,6 +779,13 @@ class App(ctk.CTk):
             }
         }
 
+        if old_config.startup != config.startup:
+            try:
+                self.update_autostart(config.startup)
+            except Exception as e:
+                print(f"Failed to update autostart: {e}")
+                raise
+
         import json
 
         with open(CONFIG_PATH, "w", encoding="utf-8") as file:
@@ -785,7 +794,7 @@ class App(ctk.CTk):
         new_config = init_utils.load_setup(CONFIG_PATH)
 
         self.config = new_config
-        self.config_store.update(new_config)
+        self.config_store.update(new_config)       
 
         if self.requires_restart(old_config, self.config):
             self.restart_assistant_if_running()
@@ -795,6 +804,32 @@ class App(ctk.CTk):
     def update_config_store(self, config):
         if hasattr(self, "config_store") and self.config_store is not None:
             self.config_store.update(config)
+
+    def update_autostart(self, enabled: bool):
+        startup_folder = (
+            Path(os.environ["APPDATA"])
+            / "Microsoft"
+            / "Windows"
+            / "Start Menu"
+            / "Programs"
+            / "Startup"
+        )
+
+        shortcut_path = startup_folder / "Jarvis.lnk"
+
+        if enabled:
+            startup_folder.mkdir(parents=True, exist_ok=True)
+
+            current_folder = Path(__file__).resolve().parent
+            script_path = current_folder / "app.pyw"
+
+            create_shortcut(
+                shortcut_path,
+                script_path,
+                current_folder
+            )
+        else:
+            delete_shortcut(shortcut_path)
 
 if __name__ == "__main__":
     ctk.set_appearance_mode("dark")
