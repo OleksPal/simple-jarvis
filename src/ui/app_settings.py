@@ -4,7 +4,8 @@ from ctkfontawesome import icon_to_ctkimage
 
 from CTkMessagebox import CTkMessagebox
 
-from src.init_utils import SpeechConfig, load_setup
+from src.init_utils import load_setup
+from src.speech_config import SpeechConfig
 from src.ui.tooltip import ToolTip
 from src.ui.microphone_meter import MicrophoneMeter
 
@@ -356,10 +357,10 @@ class AppSettings(ctk.CTkFrame):
 
         self._add_slider(
             "pre_speech_duration",
-            0.0,
+            1.0,
             5.0,
             "с",
-            20
+            16
         )
 
         # Silence duration
@@ -393,10 +394,10 @@ class AppSettings(ctk.CTkFrame):
 
         self._add_slider(
             "silence_duration",
-            0.0,
+            1.0,
             15.0,
             "с",
-            60
+            56
         )
 
         # Wakeword

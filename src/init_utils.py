@@ -12,7 +12,6 @@ from faster_whisper import WhisperModel
 from silero_vad import load_silero_vad
 from sentence_transformers import SentenceTransformer
 from openwakeword.model import Model as WakeWordModel
-from dataclasses import dataclass
 import torch
 
 from src.voice_recording import record_audio, wait_for_wake_word
@@ -24,41 +23,12 @@ from src.command_manager import execute_command, get_phrases
 from src.command_resolver import encode_options, get_command
 
 from src.logger import get_logger
+from src.speech_config import SpeechConfig
+from src.config_store import ConfigStore
 
 logger = get_logger(__name__)
 
-from dataclasses import dataclass
 import json
-
-
-@dataclass
-class SpeechConfig:
-    # General
-    startup: bool = True
-
-    # Speech recognition
-    is_cuda_enable: bool = False
-    use_cuda: bool = False
-    model_size: str = "small"
-
-    # Microphone
-    microphone_id: int = 0
-    sample_rate: int = 44100
-    vad_threshold: float = 0.5
-    silence_duration: float = 0.7
-    pre_speech_duration: float = 0.3
-
-    # Wakeword
-    wakeword_threshold: float = 0.5
-    command_start_timeout: float = 15.0
-    follow_up_timeout: float = 15.0
-
-    # TTS
-    tts_speed: float = 1.5
-    tts_volume: float = 1.0
-
-    # Command resolver
-    command_resolver_threshold: float = 0.8
 
 def load_setup(config_path):
     with open(config_path, "r", encoding="utf-8") as file:
@@ -80,7 +50,7 @@ def load_setup(config_path):
         # Speech recognition
         is_cuda_enable=speech.get("is_cuda_enable", False),
         use_cuda=speech.get("use_cuda", False),
-        model_size=speech.get("model_size", "small"),
+        model_size=speech.get("model_size", "base"),
 
         # Microphone
         microphone_id=int(microphone.get("microphone_id", 0)),
@@ -179,27 +149,24 @@ def setup_wake_word():
     )
 
 def start_loop(
-        config: SpeechConfig, 
-        speech_recognition_model: WhisperModel,
-        wakeword_model: WakeWordModel, 
-        resolver_model: SentenceTransformer,
-        vad_model,
-        encoded_options,
-        commands,
-        threshold,
-        voice,
-        speed = 1.5,
-        volume = 1.0,
-        command_start_timeout = 15.0,
-        follow_up_timeout = 15.0,        
-        stop_event=None,
-        status_callback=None,
-    ):
+    config_store: ConfigStore,
+    speech_recognition_model: WhisperModel,
+    wakeword_model: WakeWordModel,
+    resolver_model: SentenceTransformer,
+    vad_model,
+    encoded_options,
+    commands,
+    voice,
+    stop_event=None,
+    status_callback=None,
+):
     def set_status(status):
         if status_callback:
             status_callback(status)
     
     while stop_event is None or not stop_event.is_set():
+        config = config_store.get()
+
         set_status("Слухаю")
         logger.info("Очікую на ключову фразу...")
 
@@ -220,7 +187,9 @@ def start_loop(
 
         logger.info("Ключову фразу розпізнано!")
         set_status("Говорю")
-        speak(voice, "Слухаю", speed, volume)
+
+        config = config_store.get()
+        speak(voice, "Слухаю", config.tts_speed, config.tts_volume)
 
         if stop_event is not None and stop_event.is_set():
             break
@@ -229,11 +198,13 @@ def start_loop(
         phrases = get_phrases(commands)
 
         while stop_event is None or not stop_event.is_set():
+            config = config_store.get()
+
             set_status("Слухаю")
             logger.info("Слухаю...")
 
             if follow_up_deadline is None:
-                start_timeout = command_start_timeout
+                start_timeout = config.command_start_timeout
             else:
                 remaining = follow_up_deadline - time.monotonic()
 
@@ -241,7 +212,7 @@ def start_loop(
                     logger.info("Режим зчитування команди завершено.")
                     break
 
-                start_timeout = min(command_start_timeout, remaining)
+                start_timeout = min(config.command_start_timeout, remaining)
 
             audio = record_audio(
                 vad_model,
@@ -280,7 +251,7 @@ def start_loop(
                 phrases,
                 recognized_text,
                 commands,
-                threshold
+                config.command_resolver_threshold
             )
 
             if stop_event is not None and stop_event.is_set():
@@ -291,11 +262,15 @@ def start_loop(
                     "Невідома команда. Не зрозумів, повторіть ще раз"
                 )
                 set_status("Говорю")
-                speak(voice, "Не зрозумів, повторіть ще раз", speed, volume)
+
+                config = config_store.get()
+                speak(voice, "Не зрозумів, повторіть ще раз", config.tts_speed, config.tts_volume)
             else:
                 logger.info(f"Виконую: {command_name}")
                 set_status("Говорю")
-                speak(voice, "Виконую", speed, volume)
+
+                config = config_store.get()
+                speak(voice, "Виконую", config.tts_speed, config.tts_volume)
 
                 if stop_event is not None and stop_event.is_set():
                     break
@@ -303,4 +278,4 @@ def start_loop(
                 execute_command(commands[command_name])
 
             cleanup_memory()
-            follow_up_deadline = time.monotonic() + follow_up_timeout
+            follow_up_deadline = time.monotonic() + config.follow_up_timeout

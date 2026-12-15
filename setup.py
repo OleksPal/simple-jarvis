@@ -200,14 +200,14 @@ data = {
         "speech_recognition": {
             "is_cuda_enable": is_cuda_gpu_enable(),
             "use_cuda": is_cuda_gpu_enable(),
-            "model_size": "small",
+            "model_size": "base",
         },
         "microphone": {
             "microphone_id": int(best_microphone_id),
             "sample_rate": best_microphone["sample_rate"],
             "vad_threshold": 0.5,
-            "silence_duration": 5.0,
-            "pre_speech_duration": 1.0
+            "silence_duration": 1.0,
+            "pre_speech_duration": 2.0
         },
         "wakeword": {
             "threshold": 0.5,

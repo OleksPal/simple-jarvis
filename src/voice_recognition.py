@@ -9,7 +9,7 @@ from faster_whisper import WhisperModel
 from src.utils import is_cuda_gpu_enable, GREEN, YELLOW, RED, RESET
 from src.command_resolver import find_best_command_match, encode_options
 
-def create_speech_recognition_model(model_size = "small", device = "cpu"):
+def create_speech_recognition_model(model_size = "base", device = "cpu"):
     print("Розпочато налаштування системи розпізнавання голосу...")
     print()
 

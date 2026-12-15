@@ -12,6 +12,7 @@ from src.ui.app_settings import AppSettings
 from src.check_microphone import get_input_endpoints
 from src.command_manager import load_commands, load_enabled_commands, save_commands, get_phrases
 from src.logger import setup_logger
+from src.config_store import ConfigStore
 from src.ui.log_console import LogConsole
 from src.ui.assistant_control import AssistantControl
 
@@ -55,6 +56,7 @@ class App(ctk.CTk):
         self.selected_command = None
 
         self.config = init_utils.load_setup(CONFIG_PATH)
+        self.config_store = ConfigStore(self.config)
 
         # Create tabs
         self.tabview = ctk.CTkTabview(
@@ -611,19 +613,14 @@ class App(ctk.CTk):
             self.assistant_events.put(("status", "Слухаю"))
 
             init_utils.start_loop(
-                config=config,
+                config_store=self.config_store,
                 speech_recognition_model=resources["speech_model"],
                 wakeword_model=resources["wakeword_model"],
                 resolver_model=resources["resolver_model"],
                 vad_model=resources["vad_model"],
                 encoded_options=encoded_options,
                 commands=commands,
-                threshold=resources["command_resolver_threshold"],
                 voice=resources["voice"],
-                speed=resources["tts_speed"],
-                volume=resources["tts_volume"],
-                command_start_timeout=config.command_start_timeout,
-                follow_up_timeout=config.follow_up_timeout,
                 stop_event=stop_event,
                 status_callback=self._report_status,
             )
@@ -785,12 +782,19 @@ class App(ctk.CTk):
         with open(CONFIG_PATH, "w", encoding="utf-8") as file:
             json.dump(data, file, indent=4)
 
-        self.config = init_utils.load_setup(CONFIG_PATH)
+        new_config = init_utils.load_setup(CONFIG_PATH)
+
+        self.config = new_config
+        self.config_store.update(new_config)
 
         if self.requires_restart(old_config, self.config):
             self.restart_assistant_if_running()
 
         return True
+
+    def update_config_store(self, config):
+        if hasattr(self, "config_store") and self.config_store is not None:
+            self.config_store.update(config)
 
 if __name__ == "__main__":
     ctk.set_appearance_mode("dark")
