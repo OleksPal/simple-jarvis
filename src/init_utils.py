@@ -167,7 +167,7 @@ def start_loop(
     while stop_event is None or not stop_event.is_set():
         config = config_store.get()
 
-        set_status("Слухаю")
+        set_status("Очікую на ключову фразу...")
         logger.info("Очікую на ключову фразу...")
 
         detected = wait_for_wake_word(
