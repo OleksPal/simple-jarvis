@@ -33,7 +33,11 @@ class LogConsole(ctk.CTkFrame):
     }
 
     def __init__(self, master, logger, **kwargs):
-        super().__init__(master, **kwargs)
+        super().__init__(
+            master,
+            fg_color="#1E1E1E",
+            **kwargs,
+        )
 
         self.logger = logger
         self.log_queue = queue.Queue()
@@ -50,20 +54,10 @@ class LogConsole(ctk.CTkFrame):
             column=0,
             sticky="ew",
             padx=10,
-            pady=(10, 5),
+            pady=(0, 5),
         )
 
         header.grid_columnconfigure(0, weight=1)
-
-        ctk.CTkLabel(
-            header,
-            text="Логи",
-            font=ctk.CTkFont(
-                family="Arial",
-                size=16,
-                weight="bold",
-            ),
-        ).grid(row=0, column=0, sticky="w")
 
         ctk.CTkButton(
             header,

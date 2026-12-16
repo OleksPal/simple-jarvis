@@ -61,10 +61,28 @@ class App(ctk.CTk):
         self.config_store = ConfigStore(self.config)
 
         # Create tabs
-        self.tabview = ctk.CTkTabview(
+        # Main container
+        self.main_container = ctk.CTkFrame(
             self,
+            fg_color="transparent",
+        )
+
+        self.main_container.pack(
+            fill="both",
+            expand=True,
+            padx=10,
+            pady=5,
+        )
+
+        self.main_container.grid_columnconfigure(0, weight=1)
+        self.main_container.grid_rowconfigure(1, weight=1)
+
+        # Create tabs
+        self.tabview = ctk.CTkTabview(
+            self.main_container,
             corner_radius=10,
             border_width=1,
+            fg_color="#1E1E1E",
 
             segmented_button_font=ctk.CTkFont(
                 family="Arial",
@@ -82,11 +100,10 @@ class App(ctk.CTk):
             anchor="nw",
         )
 
-        self.tabview.pack(
-            fill="both",
-            expand=True,
-            padx=10,
-            pady=5,
+        self.tabview.grid(
+            row=1,
+            column=0,
+            sticky="nsew",
         )
 
         self.tabview._segmented_button.configure(
@@ -97,9 +114,23 @@ class App(ctk.CTk):
             )
         )
 
-        self.command_center_tab = self.tabview.add("Центр керування")
+        self.command_center_tab = self.tabview.add("Журнал")
         self.commands_tab = self.tabview.add("Команди")
-        self.settings_tab = self.tabview.add("Налаштування")   
+        self.settings_tab = self.tabview.add("Налаштування")
+
+        # Assistant control ABOVE all tabs
+        self.assistant_control = AssistantControl(
+            master=self.main_container,
+            on_start=self.start_assistant,
+            on_stop=self.stop_assistant,
+        )
+
+        self.assistant_control.grid(
+            row=0,
+            column=0,
+            sticky="ew",
+            pady=5,
+        )
 
         # Build the interface
         self._configure_layout()
@@ -114,19 +145,6 @@ class App(ctk.CTk):
         # Select the first command
         if self.commands_for_edit:
             self.select_command(next(iter(self.commands_for_edit)))
-
-        # Create assistant control
-        self.assistant_control = AssistantControl(
-            master=self.command_center_tab,
-            on_start=self.start_assistant,
-            on_stop=self.stop_assistant,
-        )
-        
-        self.assistant_control.pack(
-            fill="x",
-            padx=10,
-            pady=10
-        )
 
         # Create the live log console
         self.log_console = LogConsole(
@@ -178,7 +196,13 @@ class App(ctk.CTk):
         self.commands_tab.grid_rowconfigure(0, weight=1)
     
     def _create_command_list(self):
-        self.command_container = ctk.CTkFrame(self.commands_tab)
+        self.command_container = ctk.CTkFrame(
+            self.commands_tab, 
+            fg_color="transparent",
+            corner_radius=12,
+            border_width=1,
+            border_color="#4B5563",
+        )
 
         self.command_container.grid(
             row=0,
@@ -193,6 +217,7 @@ class App(ctk.CTk):
 
         self.command_list = ctk.CTkScrollableFrame(
             self.command_container,
+            fg_color="transparent",
             label_text="Команди",
         )
 
@@ -201,12 +226,13 @@ class App(ctk.CTk):
             column=0,
             sticky="nsew",
             padx=5,
-            pady=(0, 5),
+            pady=5,
         )
         
         # Command name filter
         self.command_filter_entry = ctk.CTkEntry(
             self.command_list,
+            fg_color="transparent",
             placeholder_text="Пошук команд...",
         )
         self.command_filter_entry.pack(
@@ -261,14 +287,15 @@ class App(ctk.CTk):
         self.settings_container = ctk.CTkFrame(
             self.commands_tab,
             fg_color="transparent",
+            corner_radius=12,
         )
 
         self.settings_container.grid(
             row=0,
             column=1,
             sticky="nsew",
-            padx=10,
-            pady=10,
+            padx=(0, 10),
+            pady=5,
         )
 
         self.settings_container.grid_rowconfigure(0, weight=1)
@@ -281,10 +308,9 @@ class App(ctk.CTk):
             on_delete=self.delete_command,
         )
 
-        self.settings_panel.grid(
-            row=0,
-            column=0,
-            sticky="nsew",
+        self.settings_panel.pack(
+            fill="both",
+            expand=True
         )
 
     def select_command(self, name):

@@ -81,7 +81,7 @@ class AppSettings(ctk.CTkFrame):
     }
 
     def __init__(self, master, on_save=None, on_cancel=None, get_input_endpoints=None, **kwargs):
-        super().__init__(master, **kwargs)
+        super().__init__(master, fg_color="transparent", **kwargs)
 
         self.get_input_endpoints = get_input_endpoints
 
@@ -109,7 +109,7 @@ class AppSettings(ctk.CTkFrame):
         # Sticky footer
         self.footer = ctk.CTkFrame(
             self,
-            corner_radius=0,
+            fg_color="transparent"
         )
         self.footer.pack(
             side="bottom",
