@@ -21,7 +21,7 @@ werw
 
 ```bash
 git clone https://github.com/OleksPal/Jarvis.git
-cd Jarvis
+cd Jarvisasdfadf
 ```
 
 ### 2. Install dependencies
