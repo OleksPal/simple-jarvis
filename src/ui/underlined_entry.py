@@ -80,6 +80,8 @@ class UnderlinedEntry(ctk.CTkFrame):
             self._on_focus_out,
         )
 
+        self._bind_shortcuts()
+
     def _on_focus_in(self, event=None):
         self.underline.configure(
             fg_color=self.active_color,
@@ -89,6 +91,61 @@ class UnderlinedEntry(ctk.CTkFrame):
         self.underline.configure(
             fg_color=self.underline_color,
         )
+
+    def _bind_shortcuts(self):
+        # Access the actual tkinter.Entry inside CTkEntry
+        entry = self.entry._entry
+
+        def handle_shortcut(event):
+            # Windows Ctrl key flag
+            if not (event.state & 0x4):
+                return
+
+            # Windows virtual key codes (independent of keyboard layout)
+            keycode = event.keycode
+
+            if keycode == 65:  # Ctrl+A
+                entry.selection_range(0, "end")
+                entry.icursor("end")
+                return "break"
+
+            elif keycode == 67:  # Ctrl+C
+                if entry.selection_present():
+                    selected = entry.get()[
+                        entry.index("sel.first"):entry.index("sel.last")
+                    ]
+                    entry.clipboard_clear()
+                    entry.clipboard_append(selected)
+                return "break"
+
+            elif keycode == 88:  # Ctrl+X
+                if entry.selection_present():
+                    selected = entry.get()[
+                        entry.index("sel.first"):entry.index("sel.last")
+                    ]
+                    entry.clipboard_clear()
+                    entry.clipboard_append(selected)
+
+                    entry.delete("sel.first", "sel.last")
+
+                return "break"
+
+            elif keycode == 86:  # Ctrl+V
+                try:
+                    clipboard_text = entry.clipboard_get()
+
+                    if entry.selection_present():
+                        entry.delete("sel.first", "sel.last")
+
+                    entry.insert("insert", clipboard_text)
+
+                except Exception:
+                    pass
+
+                return "break"
+
+        # Bind directly to the underlying Tkinter Entry
+        entry.bind("<KeyPress>", handle_shortcut, add="+")
 
     # Public interface (same as original)
 
