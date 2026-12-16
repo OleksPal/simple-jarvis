@@ -65,7 +65,11 @@ KEY_TO_ACTION = {
 
 class CommandSettings(ctk.CTkFrame):    
     def __init__(self, master, on_create=None, on_edit=None, on_delete=None, **kwargs):
-        super().__init__(master, **kwargs)
+        super().__init__(
+            master,
+            fg_color="#1E1E1E",
+            **kwargs,
+        )
 
         self.current_command = None
         self.on_create = on_create
@@ -79,21 +83,27 @@ class CommandSettings(ctk.CTkFrame):
             self,
             orientation="vertical",
             fg_color="transparent",
+            corner_radius=8,
         )
+
         self.content_frame.pack(
             side="top",
             fill="both",
             expand=True,
+            padx=8,
+            pady=(8, 0),
         )
 
         # Sticky bottom action bar
         self.footer = ctk.CTkFrame(
             self,
-            corner_radius=0,
+            fg_color="transparent",
         )
         self.footer.pack(
             side="bottom",
             fill="x",
+            padx=8,
+            pady=(0, 8),
         )
 
         self.footer.grid_columnconfigure(0, weight=1)

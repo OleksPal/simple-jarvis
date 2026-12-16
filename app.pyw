@@ -4,16 +4,21 @@ from pathlib import Path
 import threading
 import queue
 import pystray
+import os
 from PIL import Image, ImageDraw
 
 from src.ui.command_row import CommandRow
 from src.ui.command_settings import CommandSettings
+from src.ui.app_settings import AppSettings
+from src.check_microphone import get_input_endpoints
 from src.command_manager import load_commands, load_enabled_commands, save_commands, get_phrases
 from src.logger import setup_logger
+from src.config_store import ConfigStore
 from src.ui.log_console import LogConsole
 from src.ui.assistant_control import AssistantControl
 
 import src.init_utils as init_utils
+from src.utils import create_shortcut, delete_shortcut
 
 logger = setup_logger()
 
@@ -41,10 +46,10 @@ class App(ctk.CTk):
 
         self.title("Jarvis")
         self.geometry("950x600")
-        self.minsize(800, 500)
+        self.minsize(950, 600)
 
         self.protocol("WM_DELETE_WINDOW", self.hide_to_tray)
-        self.tray_icon = None
+        self.tray_icon = None        
 
         # Application state
         self.enabled_commands = load_enabled_commands(COMMANDS_PATH)
@@ -52,11 +57,32 @@ class App(ctk.CTk):
         self.rows = {}
         self.selected_command = None
 
+        self.config = init_utils.load_setup(CONFIG_PATH)
+        self.config_store = ConfigStore(self.config)
+
+        # Create tabs
+        # Main container
+        self.main_container = ctk.CTkFrame(
+            self,
+            fg_color="transparent",
+        )
+
+        self.main_container.pack(
+            fill="both",
+            expand=True,
+            padx=10,
+            pady=5,
+        )
+
+        self.main_container.grid_columnconfigure(0, weight=1)
+        self.main_container.grid_rowconfigure(1, weight=1)
+
         # Create tabs
         self.tabview = ctk.CTkTabview(
-            self,
+            self.main_container,
             corner_radius=10,
             border_width=1,
+            fg_color="#1E1E1E",
 
             segmented_button_font=ctk.CTkFont(
                 family="Arial",
@@ -74,11 +100,10 @@ class App(ctk.CTk):
             anchor="nw",
         )
 
-        self.tabview.pack(
-            fill="both",
-            expand=True,
-            padx=10,
-            pady=5,
+        self.tabview.grid(
+            row=1,
+            column=0,
+            sticky="nsew",
         )
 
         self.tabview._segmented_button.configure(
@@ -89,12 +114,28 @@ class App(ctk.CTk):
             )
         )
 
-        self.command_center_tab = self.tabview.add("Центр керування")
-        self.commands_tab = self.tabview.add("Команди")        
+        self.command_center_tab = self.tabview.add("Журнал")
+        self.commands_tab = self.tabview.add("Команди")
+        self.settings_tab = self.tabview.add("Налаштування")
+
+        # Assistant control ABOVE all tabs
+        self.assistant_control = AssistantControl(
+            master=self.main_container,
+            on_start=self.start_assistant,
+            on_stop=self.stop_assistant,
+        )
+
+        self.assistant_control.grid(
+            row=0,
+            column=0,
+            sticky="ew",
+            pady=5,
+        )
 
         # Build the interface
         self._configure_layout()
         self._create_command_list()
+        self._create_command_settings_panel()
         self._create_settings_panel()
 
         # Populate command list
@@ -104,19 +145,6 @@ class App(ctk.CTk):
         # Select the first command
         if self.commands_for_edit:
             self.select_command(next(iter(self.commands_for_edit)))
-
-        # Create assistant control
-        self.assistant_control = AssistantControl(
-            master=self.command_center_tab,
-            on_start=self.start_assistant,
-            on_stop=self.stop_assistant,
-        )
-        
-        self.assistant_control.pack(
-            fill="x",
-            padx=10,
-            pady=10
-        )
 
         # Create the live log console
         self.log_console = LogConsole(
@@ -139,7 +167,22 @@ class App(ctk.CTk):
         self.assistant_events = queue.Queue()
 
         # Persistent resources, reused across Start/Stop cycles.
-        self.assistant_resources = {}
+        self.assistant_resources = {
+            "vad_model": None,
+            "speech_model": None,
+            "speech_model_size": None,
+            "speech_device": None,
+            "voice": None,
+            "tts_device": None,
+            "resolver_model": None,
+            "wakeword_model": None,
+            "command_resolver_threshold": 0.8,
+        }
+
+        threading.Thread(
+            target=self.create_tray_icon,
+            daemon=True
+        ).start()
 
         # Start the assistant after the GUI has had time to appear.
         self.after(100, self.start_assistant)
@@ -153,7 +196,13 @@ class App(ctk.CTk):
         self.commands_tab.grid_rowconfigure(0, weight=1)
     
     def _create_command_list(self):
-        self.command_container = ctk.CTkFrame(self.commands_tab)
+        self.command_container = ctk.CTkFrame(
+            self.commands_tab, 
+            fg_color="transparent",
+            corner_radius=12,
+            border_width=1,
+            border_color="#4B5563",
+        )
 
         self.command_container.grid(
             row=0,
@@ -168,6 +217,7 @@ class App(ctk.CTk):
 
         self.command_list = ctk.CTkScrollableFrame(
             self.command_container,
+            fg_color="transparent",
             label_text="Команди",
         )
 
@@ -176,12 +226,13 @@ class App(ctk.CTk):
             column=0,
             sticky="nsew",
             padx=5,
-            pady=(0, 5),
+            pady=5,
         )
         
         # Command name filter
         self.command_filter_entry = ctk.CTkEntry(
             self.command_list,
+            fg_color="transparent",
             placeholder_text="Пошук команд...",
         )
         self.command_filter_entry.pack(
@@ -208,16 +259,43 @@ class App(ctk.CTk):
     
     def _create_settings_panel(self):
         self.settings_container = ctk.CTkFrame(
+            self.settings_tab,
+            fg_color="transparent",
+        )
+
+        self.settings_container.pack(
+            fill="both",
+            expand=True,
+            padx=10,
+            pady=10,
+        )
+
+        self.settings_view = AppSettings(
+            master=self.settings_container,
+            on_save=self.save_config,
+            get_input_endpoints=get_input_endpoints,
+        )
+
+        self.settings_view.pack(
+            fill="both",
+            expand=True,
+        )
+
+        self.settings_view.show_settings(self.config)
+
+    def _create_command_settings_panel(self):
+        self.settings_container = ctk.CTkFrame(
             self.commands_tab,
             fg_color="transparent",
+            corner_radius=12,
         )
 
         self.settings_container.grid(
             row=0,
             column=1,
             sticky="nsew",
-            padx=10,
-            pady=10,
+            padx=(0, 10),
+            pady=5,
         )
 
         self.settings_container.grid_rowconfigure(0, weight=1)
@@ -230,10 +308,9 @@ class App(ctk.CTk):
             on_delete=self.delete_command,
         )
 
-        self.settings_panel.grid(
-            row=0,
-            column=0,
-            sticky="nsew",
+        self.settings_panel.pack(
+            fill="both",
+            expand=True
         )
 
     def select_command(self, name):
@@ -425,62 +502,111 @@ class App(ctk.CTk):
             self.assistant_stop_event.set()
         else:
             self.start_assistant()
-
-    def _get_assistant_resources(self, stop_event):
-        """Load each expensive resource once and reuse it."""
-
+    
+    def _get_assistant_resources(self, config, stop_event):
         resources = self.assistant_resources
 
         def should_stop():
             return stop_event.is_set()
 
-        # Configuration
-        if "config" not in resources:
-            resources["config"] = init_utils.load_setup(CONFIG_PATH)
-
-        if should_stop():
-            return None
-
-        config = resources["config"]
-
-        # Voice activity detection
-        if "vad_model" not in resources:
+        # VAD: never reload unless missing.
+        if resources["vad_model"] is None:
             resources["vad_model"] = init_utils.setup_vad(VAD_PATH)
 
         if should_stop():
             return None
 
-        # Speech recognition
-        if "speech_model" not in resources:
-            resources["speech_model"] = (
-                init_utils.setup_speech_recognition(config.model_size)
+        # Whisper: reload only if size or device changed.
+        desired_size = config.model_size
+        desired_device = "cuda" if config.use_cuda else "cpu"
+
+        whisper_changed = (
+            resources["speech_model"] is None
+            or resources["speech_model_size"] != desired_size
+            or resources["speech_device"] != desired_device
+        )
+
+        if whisper_changed:
+            logger.info("Заміна Whisper моделі...")
+
+            # Remove old model before allocating the new one.
+            old_model = resources["speech_model"]
+
+            resources["speech_model"] = None
+            resources["speech_model_size"] = None
+            resources["speech_device"] = None
+
+            del old_model
+
+            init_utils.cleanup_memory()
+
+            if should_stop():
+                return None
+
+            new_model = init_utils.setup_speech_recognition(
+                desired_size,
+                config.use_cuda,
             )
 
+            if should_stop():
+                del new_model
+                init_utils.cleanup_memory()
+                return None
+
+            resources["speech_model"] = new_model
+            resources["speech_model_size"] = desired_size
+            resources["speech_device"] = desired_device
+
         if should_stop():
             return None
 
-        # Text-to-speech
-        if "voice" not in resources:
-            resources["voice"] = init_utils.setup_tts(config.use_cuda)
+        # TTS: reload only when device changes.
+        if (
+            resources["voice"] is None
+            or resources["tts_device"] != config.use_cuda
+        ):
+            old_voice = resources["voice"]
+            resources["voice"] = None
+            resources["tts_device"] = None
+
+            del old_voice
+            init_utils.cleanup_memory()
+
+            if should_stop():
+                return None
+
+            new_voice = init_utils.setup_tts(config.use_cuda)
+
+            if should_stop():
+                del new_voice
+                init_utils.cleanup_memory()
+                return None
+
+            resources["voice"] = new_voice
+            resources["tts_device"] = config.use_cuda
+
+        resources["tts_speed"] = config.tts_speed
+        resources["tts_volume"] = config.tts_volume
 
         if should_stop():
             return None
 
-        # Semantic command resolver
-        if "resolver_model" not in resources:
+        # Semantic resolver: reuse.
+        if resources["resolver_model"] is None:
             resources["resolver_model"] = (
                 init_utils.setup_sentence_transformer()
             )
 
+        resources["command_resolver_threshold"] = config.command_resolver_threshold
+
         if should_stop():
             return None
 
-        # Wake-word detector
-        if "wakeword_model" not in resources:
+        # Wakeword detector: reuse.
+        if resources["wakeword_model"] is None:
             resources["wakeword_model"] = init_utils.setup_wake_word()
 
         return resources
-
 
     def _assistant_worker(self, stop_event):
         failed = False
@@ -488,7 +614,12 @@ class App(ctk.CTk):
         try:
             self.assistant_events.put(("status", "Ініціалізація..."))
 
-            resources = self._get_assistant_resources(stop_event)
+            config = self.config
+
+            resources = self._get_assistant_resources(
+                config,
+                stop_event,
+            )
 
             # Stop may have been requested during model initialization.
             if resources is None or stop_event.is_set():
@@ -510,7 +641,7 @@ class App(ctk.CTk):
             self.assistant_events.put(("status", "Слухаю"))
 
             init_utils.start_loop(
-                config=resources["config"],
+                config_store=self.config_store,
                 speech_recognition_model=resources["speech_model"],
                 wakeword_model=resources["wakeword_model"],
                 resolver_model=resources["resolver_model"],
@@ -568,6 +699,19 @@ class App(ctk.CTk):
 
         self.after(100, self._process_assistant_events)
 
+    def requires_restart(self, old, new):
+        """Check whether the running loop needs to restart."""
+
+        return any((
+            # Audio input configuration
+            old.microphone_id != new.microphone_id,
+            old.sample_rate != new.sample_rate,
+
+            # Whisper model configuration
+            old.model_size != new.model_size,
+            old.use_cuda != new.use_cuda,
+        ))
+
     @staticmethod
     def action_to_key(action_name):
         """Convert display name to internal key."""
@@ -581,12 +725,6 @@ class App(ctk.CTk):
     def hide_to_tray(self):
         # Hide the window instead of closing it
         self.withdraw()
-
-        if self.tray_icon is None:
-            threading.Thread(
-                target=self.create_tray_icon,
-                daemon=True
-            ).start()
 
     def create_tray_icon(self):
         # Create a simple tray icon image
@@ -630,6 +768,94 @@ class App(ctk.CTk):
             self.tray_icon.stop()
 
         self.after(0, self.destroy)
+
+    def save_config(self, config):
+
+        old_config = self.config
+
+        data = {
+            "settings": {
+                "general": {
+                    "startup": config.startup,
+                },
+                "speech_recognition": {
+                    "is_cuda_enable": config.is_cuda_enable,
+                    "use_cuda": config.use_cuda,
+                    "model_size": config.model_size,
+                },
+                "microphone": {
+                    "microphone_id": config.microphone_id,
+                    "sample_rate": config.sample_rate,
+                    "vad_threshold": config.vad_threshold,
+                    "silence_duration": config.silence_duration,
+                    "pre_speech_duration": config.pre_speech_duration,
+                },
+                "wakeword": {
+                    "threshold": config.wakeword_threshold,
+                    "command_start_timeout": config.command_start_timeout,
+                    "follow_up_timeout": config.follow_up_timeout,
+                },
+                "tts": {
+                    "speed": config.tts_speed,
+                    "volume": config.tts_volume,
+                },
+                "command_resolver": {
+                    "threshold": config.command_resolver_threshold,
+                },
+            }
+        }
+
+        if old_config.startup != config.startup:
+            try:
+                self.update_autostart(config.startup)
+            except Exception as e:
+                print(f"Failed to update autostart: {e}")
+                raise
+
+        import json
+
+        with open(CONFIG_PATH, "w", encoding="utf-8") as file:
+            json.dump(data, file, indent=4)
+
+        new_config = init_utils.load_setup(CONFIG_PATH)
+
+        self.config = new_config
+        self.config_store.update(new_config)       
+
+        if self.requires_restart(old_config, self.config):
+            self.restart_assistant_if_running()
+
+        return True
+
+    def update_config_store(self, config):
+        if hasattr(self, "config_store") and self.config_store is not None:
+            self.config_store.update(config)
+
+    def update_autostart(self, enabled: bool):
+        startup_folder = (
+            Path(os.environ["APPDATA"])
+            / "Microsoft"
+            / "Windows"
+            / "Start Menu"
+            / "Programs"
+            / "Startup"
+        )
+
+        shortcut_path = startup_folder / "Jarvis.lnk"
+
+        if enabled:
+            startup_folder.mkdir(parents=True, exist_ok=True)
+
+            current_folder = Path(__file__).resolve().parent
+            script_path = current_folder / "app.pyw"
+
+            create_shortcut(
+                shortcut_path,
+                script_path,
+                current_folder
+            )
+        else:
+            delete_shortcut(shortcut_path)
 
 if __name__ == "__main__":
     ctk.set_appearance_mode("dark")

@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-import subprocess
+import winshell
 import sys
 import gc
 import torch
@@ -13,32 +13,17 @@ RESET = "\033[0m"
 def is_cuda_gpu_enable():
     return os.system("nvidia-smi >nul 2>&1") == 0
 
-
-def create_shortcut(shortcut_path: Path, script_path: Path, working_directory: Path):
+def create_shortcut(shortcut_path, script_path, working_directory):
     pythonw_path = Path(sys.executable).with_name("pythonw.exe")
 
-    powershell_script = f'''
-        $ws = New-Object -ComObject WScript.Shell
-        $sc = $ws.CreateShortcut("{shortcut_path}")
-        $sc.TargetPath = "{pythonw_path}"
-        $sc.Arguments = '"{script_path}"'
-        $sc.WorkingDirectory = "{working_directory}"
-        $sc.Save()
-    '''
+    with winshell.shortcut(str(shortcut_path)) as shortcut:
+        shortcut.path = str(pythonw_path)
+        shortcut.arguments = f'"{script_path}"'
+        shortcut.working_directory = str(working_directory)
+        shortcut.description = "Jarvis Autostart"
 
-    subprocess.run(
-        [
-            "powershell.exe",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            powershell_script,
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+def delete_shortcut(shortcut_path: Path):
+    shortcut_path.unlink(missing_ok=True)
 
 def cleanup_memory():
     """Release unused Python and CUDA memory."""

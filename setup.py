@@ -78,6 +78,24 @@ print(f"[{GREEN}OK{RESET}] Модель розпізнавання команд 
 print()
 
 # ---------------------------------------------------------------------------
+# Download speech recognition models
+# ---------------------------------------------------------------------------
+
+from faster_whisper.utils import download_model
+
+models = ["tiny", "base", "small"]
+
+for name in models:
+    path = download_model(
+        name,
+        output_dir=f"./resources/whisper_models/{name}"
+    )
+    print(f"{name}: {path}")
+
+print(f"[{GREEN}OK{RESET}] Модель розпізнавання голосу готова до використання")
+print()
+
+# ---------------------------------------------------------------------------
 # Find the best microphone
 # ---------------------------------------------------------------------------
 
@@ -173,18 +191,42 @@ print(f"[{GREEN}OK{RESET}] ID найкращого мікрофона: {YELLOW}{
 Path("config").mkdir(parents=True, exist_ok=True)
 
 config_file_path = Path("config/jarvis.config.json")
-
 data = {
-    "microphone_id": int(best_microphone_id),
-    "use_cuda": is_cuda_gpu_enable(),
-    "speech_recognition_model": "small",
-    "sample_rate": best_microphone["sample_rate"],
-    "vad_threshold": 0.5,
-    "silence_duration": 0.7,
-    "pre_speech_duration": 0.3
+    "settings": {
+        "general":
+        {
+            "startup": False
+        },
+        "speech_recognition": {
+            "is_cuda_enable": is_cuda_gpu_enable(),
+            "use_cuda": is_cuda_gpu_enable(),
+            "model_size": "base",
+        },
+        "microphone": {
+            "microphone_id": int(best_microphone_id),
+            "sample_rate": best_microphone["sample_rate"],
+            "vad_threshold": 0.5,
+            "silence_duration": 1.0,
+            "pre_speech_duration": 2.0
+        },
+        "wakeword": {
+            "threshold": 0.5,
+            "command_start_timeout": 15.0,
+            "follow_up_timeout": 15.0
+        },
+        "tts": {
+            "speed": 1.5,
+            "volume": 1
+        },
+        "command_resolver": {
+            "threshold": 0.8
+        }
+    }    
 }     
 
 with open("config/jarvis.config.json", "w", encoding="utf-8") as file:
+    json.dump(data, file, ensure_ascii=False, indent=4)
+with open("config/default.jarvis.config.json", "w", encoding="utf-8") as file:
     json.dump(data, file, ensure_ascii=False, indent=4)
 
 print(f"[{GREEN}OK{RESET}] Створено конфіг файл: {config_file_path}")
@@ -244,27 +286,10 @@ if not commands_file_path.exists():
 # ---------------------------------------------------------------------------
 
 current_folder = Path(__file__).resolve().parent
-script_path = current_folder / "app.py"
-
-# Windows Startup folder
-startup_folder = (
-    Path(os.environ["APPDATA"])
-    / "Microsoft"
-    / "Windows"
-    / "Start Menu"
-    / "Programs"
-    / "Startup"
-)
+script_path = current_folder / "app.pyw"
 
 # Desktop folder
 desktop_folder = Path(os.environ["USERPROFILE"]) / "Desktop"
-
-# Create shortcuts
-create_shortcut(
-    startup_folder / "Jarvis.lnk",
-    script_path,
-    current_folder
-)
 
 create_shortcut(
     desktop_folder / "Jarvis.lnk",
@@ -338,7 +363,7 @@ print(f"[{GREEN}OK{RESET}] Відтворюється голос!")
 speak(voice, "Тест голосу")
 
 print()
-print("Налаштування завершено! Тепер можете запустити Jarvis за допомогою app.py, або через ярлик на робочому столі")
+print("Налаштування завершено! Тепер можете запустити Jarvis за допомогою app.pyw, або через ярлик на робочому столі")
 print()
 input("Натисніть ENTER для виходу...")
 print()

@@ -1,5 +1,6 @@
 import json
 import subprocess
+import os
 import webbrowser
 import pyautogui
 
@@ -78,7 +79,11 @@ def execute_command(command):
         )
 
 def launch_program(path: str):
-    subprocess.Popen(path)
+    if not os.path.exists(path):
+        print(f"File not found: {path}")
+        return
+
+    os.startfile(path)
 
 def close_program(path):
     subprocess.run([
