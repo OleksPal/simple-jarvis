@@ -8,7 +8,7 @@ A Python voice assistant for Windows.
 - Open websites
 - Launch programs
 - Close programs
-
+werw
 ## Requirements
 
 - Python 3.11
