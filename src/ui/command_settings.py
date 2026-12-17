@@ -53,7 +53,7 @@ ACTION_MAP = {
     "Відкрити файл": "open_file",
     "Закрити файл": "close_file",
     "Відкрити посилання": "open_url",
-    "Закрити поточну вкладку": "close_current_tab",
+    "Комбінація клавіш": "execute_shortcut",
     "Закрити Jarvis": "close_jarvis",
 }
 
