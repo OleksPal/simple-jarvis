@@ -3,6 +3,7 @@ import customtkinter as ctk
 from ctkfontawesome import icon_to_ctkimage
 import pyautogui
 import platform
+import re
 
 from src.ui.underlined_entry import UnderlinedEntry
 
@@ -165,7 +166,7 @@ class ShortcutRecorder(ctk.CTkFrame):
     def show_placeholder(self):
         self.input.configure(state="normal")
         self.input.delete(0, "end")
-        self.input.insert(0, "No shortcut assigned")
+        self.input.insert(0, "Відсутня комбінація клавіш")
 
         self.input.configure(
             state="readonly",
@@ -197,11 +198,11 @@ class ShortcutRecorder(ctk.CTkFrame):
 
         if not shortcut or not shortcut.strip():
             raise ValueError(
-                "Shortcut Cannot Be Empty"
+                "Комбінація клавіш не може бути пустою"
             )
 
         # Accept +, - and spaces as separators
-        shortcut = shortcut.replace("-", "+").replace(" ", "+")
+        shortcut = re.sub(r"[\s-]+", "+", shortcut.strip())
 
         parts = [
             part.strip().lower()
@@ -210,7 +211,7 @@ class ShortcutRecorder(ctk.CTkFrame):
 
         if not all(parts):
             raise ValueError(
-                "Missing Key In Shortcut"
+                "Пропущено клавішу в комбінації"
             )
 
         normalized = []
@@ -221,12 +222,12 @@ class ShortcutRecorder(ctk.CTkFrame):
 
             if key not in pyautogui.KEYBOARD_KEYS:
                 raise ValueError(
-                    f"Unsupported Key: {part}"
+                    f"Клавіша не підтримується: {part}"
                 )
 
             if key in normalized:
                 raise ValueError(
-                    f"Duplicate Key: {part}"
+                    f"Дуплікат клавіші: {part}"
                 )
 
             normalized.append(key)
@@ -243,12 +244,12 @@ class ShortcutRecorder(ctk.CTkFrame):
 
         if not regular_keys:
             raise ValueError(
-                "Shortcut Requires A Main Key"
+                "Для комбінації потрібна головна клавіша"
             )
 
         if len(regular_keys) > 1:
             raise ValueError(
-                "Only One Main Key Is Allowed"
+                "В комбінації може бути тільки одна головна клавіша"
             )
 
         ordered_modifiers = [
@@ -462,7 +463,7 @@ class ShortcutRecorder(ctk.CTkFrame):
         )
 
         self.input.delete(0, "end")
-        self.input.insert(0, "Press shortcut...")
+        self.input.insert(0, "Натисність комбінацію клавіш...")
 
         self.input.focus_set()
 
@@ -506,6 +507,7 @@ class ShortcutRecorder(ctk.CTkFrame):
             return
 
         key = event.keysym.lower()
+        display_key = self.get_key_display(event)
 
         # Escape cancels the entire recording session
         if key == "escape":
@@ -555,8 +557,10 @@ class ShortcutRecorder(ctk.CTkFrame):
 
             self.show_error("")
 
-        except ValueError as error:
-            self.show_error(str(error))
+        except ValueError:
+            self.show_error(
+                "Дана клавіша не підтримується. Перемкніться на англійську розкладку."
+            )
 
         return "break"
 
@@ -595,3 +599,13 @@ class ShortcutRecorder(ctk.CTkFrame):
         self.exit_edit_mode()
 
         return "break"
+
+    def get_key_display(self, event):
+        """Return the actual character pressed on the active layout."""
+
+        char = event.char
+
+        if char and char.isprintable() and not char.isspace():
+            return char
+
+        return event.keysym
