@@ -30,7 +30,7 @@ ACTION_MAP = {
     "Відкрити файл": "open_file",
     "Закрити файл": "close_file",
     "Відкрити посилання": "open_url",
-    "Закрити поточну вкладку": "close_current_tab",
+    "Комбінація клавіш": "execute_shortcut",
     "Закрити Jarvis": "close_jarvis",
 }
 
@@ -191,13 +191,14 @@ class App(ctk.CTk):
         self.after(100, self._process_assistant_events)
     
     def _configure_layout(self):
-        self.commands_tab.grid_columnconfigure(0, weight=0, minsize=320)
+        self.commands_tab.grid_columnconfigure(0, weight=0, minsize=290)
         self.commands_tab.grid_columnconfigure(1, weight=1)
         self.commands_tab.grid_rowconfigure(0, weight=1)
     
     def _create_command_list(self):
         self.command_container = ctk.CTkFrame(
             self.commands_tab, 
+            width=290,
             fg_color="transparent",
             corner_radius=12,
             border_width=1,
@@ -217,8 +218,7 @@ class App(ctk.CTk):
 
         self.command_list = ctk.CTkScrollableFrame(
             self.command_container,
-            fg_color="transparent",
-            label_text="Команди",
+            fg_color="transparent"
         )
 
         self.command_list.grid(
@@ -527,7 +527,7 @@ class App(ctk.CTk):
         )
 
         if whisper_changed:
-            logger.info("Заміна Whisper моделі...")
+            logger.info("Ініціалізація Whisper моделі...")
 
             # Remove old model before allocating the new one.
             old_model = resources["speech_model"]

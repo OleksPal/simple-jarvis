@@ -67,8 +67,8 @@ def execute_command(command):
     elif action_type == "open_url":
         open_browser(action["url"])
 
-    elif action_type == "close_current_tab":
-        close_current_tab()
+    elif action_type == "execute_shortcut":
+        execute_shortcut(action["shortcut"])
 
     elif action_type == "close_jarvis":
         close_jarvis()
@@ -93,10 +93,9 @@ def close_program(path):
         f"Invoke-CimMethod -MethodName Terminate"
     ])
 
-def close_current_tab():
-    pyautogui.keyDown("ctrl")
-    pyautogui.press("w")
-    pyautogui.keyUp("ctrl")
+def execute_shortcut(shortcut):
+    keys = shortcut.lower().split("+")
+    pyautogui.hotkey(*keys)
 
 def close_jarvis():
     exit()

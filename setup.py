@@ -238,7 +238,20 @@ if not commands_file_path.exists():
     script_path = path.with_name("script.py")
 
     data = {
-        "commands": {
+        "commands": {            
+
+            "Блокнот": {
+                "phrases": [
+                    "відкрий блокнот",
+                    "запусти блокнот"
+                ],
+                "action": {
+                    "type": "open_file",
+                    "enabled": True,
+                    "path": "C:\\Windows\\System32\\notepad.exe"
+                }
+            },
+
             "YouTube": {
                 "phrases": [
                     "відкрий ютуб",
@@ -251,19 +264,18 @@ if not commands_file_path.exists():
                 }
             },
 
-            "Блокнот": {
+            "Закрити вкладку": {
                 "phrases": [
-                    "відкрий блокнот",
-                    "запусти блокнот"
+                    "закрий вкладку"
                 ],
-                "action": {
-                    "type": "open_file",
+                    "action": {
+                    "type": "execute_shortcut",
                     "enabled": True,
-                    "path": "notepad.exe"
+                    "shortcut": "Ctrl+W"
                 }
             },
 
-            "Закрити Jarvis": {
+            "Зупинити Jarvis": {
                 "phrases": [
                     "стоп",
                     "закрити"
