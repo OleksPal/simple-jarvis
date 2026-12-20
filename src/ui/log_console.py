@@ -2,7 +2,14 @@
 import logging
 import queue
 import customtkinter as ctk
+from ctkfontawesome import icon_to_ctkimage
 from datetime import datetime
+
+broom_icon = icon_to_ctkimage(
+    "broom",
+    fill="#FFFFFF",
+    scale_to_width=22
+)
 
 class QueueLogHandler(logging.Handler):
     """Send formatted log records to a thread-safe queue."""
@@ -45,36 +52,35 @@ class LogConsole(ctk.CTkFrame):
         self._after_id = None
 
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(1, weight=1)
+        self.grid_rowconfigure(0, weight=1)
 
-        # Header
-        header = ctk.CTkFrame(self, fg_color="transparent")
-        header.grid(
-            row=0,
-            column=0,
-            sticky="ew",
-            padx=10,
-            pady=(0, 5),
+        # Terminal container
+        terminal = ctk.CTkFrame(
+            self,
+            fg_color="#111827",
+            corner_radius=8,
+            border_width=0,
         )
 
-        header.grid_columnconfigure(0, weight=1)
+        terminal.grid(
+            row=0,
+            column=0,
+            sticky="nsew",
+            padx=10,
+            pady=(0, 10),
+        )
 
-        ctk.CTkButton(
-            header,
-            text="Очистити",
-            width=70,
-            height=28,
-            command=self.clear,
-        ).grid(row=0, column=1, padx=(5, 0))
+        terminal.grid_columnconfigure(0, weight=1)
+        terminal.grid_rowconfigure(0, weight=1)
 
         # Terminal output
         self.textbox = ctk.CTkTextbox(
-            self,
+            terminal,
             fg_color="#111827",
             text_color="#E5E7EB",
             font=ctk.CTkFont(
                 family="Consolas",
-                size=16 ,
+                size=16,
             ),
             wrap="none",
             activate_scrollbars=True,
@@ -82,11 +88,28 @@ class LogConsole(ctk.CTkFrame):
         )
 
         self.textbox.grid(
-            row=1,
+            row=0,
             column=0,
             sticky="nsew",
-            padx=10,
-            pady=(0, 10),
+        )
+
+        # Floating clear button (inside terminal)
+        ctk.CTkButton(
+            terminal,
+            text="",
+            image=broom_icon,
+            width=32,
+            height=36,
+            command=self.clear,
+            fg_color="#111827",
+            hover_color="#1F2937",
+            corner_radius=10,
+            border_width=0,
+        ).place(
+            relx=1.0,
+            x=-5,
+            y=5,
+            anchor="ne",
         )
 
         # Configure colors for each logging level
@@ -128,32 +151,40 @@ class LogConsole(ctk.CTkFrame):
             return
 
         try:
-            self.textbox.configure(state="normal")
+            messages = []
 
-            was_at_bottom = (
-                self.textbox.yview()[1] >= 0.999
-            )
-
-            # Process a batch instead of updating the UI
-            # separately for every individual log record.
             while True:
                 try:
-                    timestamp, level, message = (
-                        self.log_queue.get_nowait()  
-                    )                  
+                    messages.append(self.log_queue.get_nowait())
                 except queue.Empty:
                     break
 
-                self.textbox.insert("end", f"[{level}] ", (level,))
-                self.textbox.insert("end", f"{timestamp} ", ("timestamp",))
-                self.textbox.insert("end", message + "\n", ("message",))
+            if messages:
+                # Save current scroll positions
+                x_pos = self.textbox.xview()
+                y_pos = self.textbox.yview()
 
-            if was_at_bottom:
-                self.textbox.see("end")
+                was_at_bottom = y_pos[1] >= 0.999
+
+                self.textbox.configure(state="normal")
+
+                for timestamp, level, message in messages:
+                    self.textbox.insert("end", f"[{level}] ", (level,))
+                    self.textbox.insert("end", f"{timestamp} ", ("timestamp",))
+                    self.textbox.insert("end", message + "\n", ("message",))
+
+                # Restore horizontal scrolling
+                self.textbox.xview_moveto(x_pos[0])
+
+                if was_at_bottom:
+                    self.textbox.see("end")
+                else:
+                    self.textbox.yview_moveto(y_pos[0])
+
+                self.textbox.configure(state="disabled")
 
         finally:
             if not self._destroyed:
-                self.textbox.configure(state="disabled")
                 self._after_id = self.after(100, self._poll_logs)
 
     def clear(self):
