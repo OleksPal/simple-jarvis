@@ -5,6 +5,7 @@ from tkinter import filedialog
 from CTkMessagebox import CTkMessagebox
 
 from src.ui.phrase_list_editor import PhraseListEditor
+from src.ui.shortcut_recorder import ShortcutRecorder
 from src.ui.underlined_entry import UnderlinedEntry
 
 star_icon = icon_to_ctkimage(
@@ -307,6 +308,9 @@ class CommandSettings(ctk.CTkFrame):
         if action_type == "open_url":
             return "Посилання", "url"
 
+        if action_type == "execute_shortcut":
+            return "Комбінація клавіш", "shortcut"
+
         return None, None
 
     def show_action_property(self):
@@ -332,44 +336,58 @@ class CommandSettings(ctk.CTkFrame):
             compound="left",
         ).pack(anchor="w", padx=20, pady=(5, 0))
 
-        # Input and optional Browse button
-        input_frame = ctk.CTkFrame(
-            self.property_frame,
-            fg_color="transparent",
-        )
-        input_frame.pack(
-            anchor="w",
-            fill="x",
-            padx=20,
-            pady=5,
-        )
+        if action_type == "execute_shortcut":
+            self.shortcut_control = ShortcutRecorder(
+                self.property_frame,
+                initial_value=action.get("shortcut", "No shortcut assigned"),
+                on_change=lambda value: self.update_save_button()
+            )
+    
+            self.shortcut_control.pack(
+                anchor="w",
+                fill="x",
+                padx=20,
+                pady=5,
+            )
+        else:
+            # Input and optional Browse button
+            input_frame = ctk.CTkFrame(
+                self.property_frame,
+                fg_color="transparent",
+            )
+            input_frame.pack(
+                anchor="w",
+                fill="x",
+                padx=20,
+                pady=5,
+            )
 
-        self.property_input = UnderlinedEntry(
-            input_frame,
-            value=action.get(property_key, ""),
-            font_size=14,
-        )
-        self.property_input.pack(
-            side="left",
-            fill="x",
-            expand=True,
-            padx=(0, 5),
-        )
-
-        self.property_input.entry.bind(
-            "<KeyRelease>",
-            self.update_save_button,
-            add="+",
-        )
-
-        if property_key == "path":
-            ctk.CTkButton(
+            self.property_input = UnderlinedEntry(
                 input_frame,
-                image=folder_icon,
-                text="Пошук...",
-                width=80,
-                command=self.browse_file,
-            ).pack(side="left")
+                value=action.get(property_key, ""),
+                font_size=14,
+            )
+            self.property_input.pack(
+                side="left",
+                fill="x",
+                expand=True,
+                padx=(0, 5),
+            )
+
+            self.property_input.entry.bind(
+                "<KeyRelease>",
+                self.update_save_button,
+                add="+",
+            )
+
+            if property_key == "path":
+                ctk.CTkButton(
+                    input_frame,
+                    image=folder_icon,
+                    text="Пошук...",
+                    width=80,
+                    command=self.browse_file,
+                ).pack(side="left")
 
     def on_action_type_change(self, value):
         action_type = self.action_to_key(value)
@@ -435,7 +453,11 @@ class CommandSettings(ctk.CTkFrame):
 
         _, property_key = self.get_action_property(action_type)
 
-        if property_key is not None:
+        if property_key == "shortcut":
+            if not self.shortcut_control.get().strip():
+                return False
+
+        elif property_key is not None:
             if self.property_input is None:
                 return False
 
@@ -483,7 +505,12 @@ class CommandSettings(ctk.CTkFrame):
             ),
         }
 
-        if property_key is not None:
+        if property_key == "shortcut":
+            action_content[property_key] = (
+                self.shortcut_control.get()
+            )
+
+        elif property_key is not None:
             if self.property_input is None:
                 return
 
