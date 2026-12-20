@@ -344,10 +344,8 @@ class CommandSettings(ctk.CTkFrame):
             )
     
             self.shortcut_control.pack(
-                anchor="w",
                 fill="x",
-                padx=20,
-                pady=5,
+                padx=20
             )
         else:
             # Input and optional Browse button

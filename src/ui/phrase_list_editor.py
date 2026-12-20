@@ -15,9 +15,9 @@ microphone_icon = icon_to_ctkimage(
 )
 
 circle_minus_icon = icon_to_ctkimage(
-    "circle-minus",
+    "circle-xmark",
     fill="white",
-    scale_to_width=12
+    scale_to_width=14
 )
 
 class PhraseListEditor(ctk.CTkFrame):

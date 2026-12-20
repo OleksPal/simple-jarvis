@@ -58,7 +58,7 @@ class LogConsole(ctk.CTkFrame):
         terminal = ctk.CTkFrame(
             self,
             fg_color="#111827",
-            corner_radius=8,
+            corner_radius=12,
             border_width=0,
         )
 

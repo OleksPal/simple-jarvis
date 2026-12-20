@@ -1,9 +1,35 @@
 
 import customtkinter as ctk
+from ctkfontawesome import icon_to_ctkimage
 import pyautogui
 import platform
 
 from src.ui.underlined_entry import UnderlinedEntry
+
+
+edit_icon = icon_to_ctkimage(
+    "pen-to-square",
+    fill="#FFFFFF",
+    scale_to_width=14
+)
+
+record_icon = icon_to_ctkimage(
+    "keyboard",
+    fill="#FFFFFF",
+    scale_to_width=16
+)
+
+save_icon = icon_to_ctkimage(
+    "circle-check",
+    fill="#FFFFFF",
+    scale_to_width=16
+)
+
+cancel_icon = icon_to_ctkimage(
+    "ban",
+    fill="#FFFFFF",
+    scale_to_width=14
+)
 
 
 class ShortcutRecorder(ctk.CTkFrame):
@@ -32,11 +58,20 @@ class ShortcutRecorder(ctk.CTkFrame):
         on_change=None,
         **kwargs
     ):
-        super().__init__(master, width=width, **kwargs)
+        super().__init__(
+            master,
+            width=width,
+            fg_color="transparent",
+            **kwargs
+        )
 
         self.shortcut = ""
+        self.original_shortcut = ""
         self.recording = False
         self.manual_mode = False
+        self.editing = False
+        self.record_again_button = None
+
         self.on_change = on_change
         self.platform = platform.system()
 
@@ -53,43 +88,45 @@ class ShortcutRecorder(ctk.CTkFrame):
             row=0,
             column=0,
             sticky="ew",
-            padx=(8, 4),
-            pady=8
+            padx=(8, 4)
         )
 
-        # Access underlying CTkEntry
         self.input = self.entry.entry
 
-        # Manual editing button
+        # Manual edit button
         self.edit_button = ctk.CTkButton(
             self,
-            text="✎",
-            width=38,
-            height=38,
+            image=edit_icon,
+            text="",
+            width=32,
+            height=32,
+            fg_color="#374151",
+            hover_color="#4B5563",
             command=self.start_manual_edit
         )
 
         self.edit_button.grid(
             row=0,
             column=1,
-            padx=3,
-            pady=8
+            padx=3
         )
 
         # Record button
         self.record_button = ctk.CTkButton(
             self,
-            text="Record",
-            width=85,
-            height=38,
+            text="",
+            image=record_icon,
+            width=32,
+            height=32,
+            fg_color="#2563EB",
+            hover_color="#1D4ED8",
             command=self.start_recording
         )
 
         self.record_button.grid(
             row=0,
             column=2,
-            padx=(3, 8),
-            pady=8
+            padx=(3, 8)
         )
 
         # Validation error
@@ -97,7 +134,8 @@ class ShortcutRecorder(ctk.CTkFrame):
             self,
             text="",
             text_color="#E74C3C",
-            font=ctk.CTkFont(size=11)
+            font=ctk.CTkFont(size=11),
+            anchor="w",
         )
 
         self.error_label.grid(
@@ -106,7 +144,6 @@ class ShortcutRecorder(ctk.CTkFrame):
             columnspan=4,
             sticky="w",
             padx=10,
-            pady=(0, 5)
         )
 
         # Keyboard events
@@ -116,11 +153,8 @@ class ShortcutRecorder(ctk.CTkFrame):
             add="+"
         )
 
-        self.shortcut = ""
-
         if initial_value:
             self.set(initial_value, notify=False)
-
         else:
             self.show_placeholder()
 
@@ -132,6 +166,7 @@ class ShortcutRecorder(ctk.CTkFrame):
         self.input.configure(state="normal")
         self.input.delete(0, "end")
         self.input.insert(0, "No shortcut assigned")
+
         self.input.configure(
             state="readonly",
             text_color="gray50"
@@ -142,12 +177,16 @@ class ShortcutRecorder(ctk.CTkFrame):
             self.input.configure(state="normal")
             self.input.delete(0, "end")
             self.input.insert(0, self.shortcut)
+
             self.input.configure(
                 state="readonly",
                 text_color=("gray10", "gray90")
             )
         else:
             self.show_placeholder()
+
+    def show_error(self, message=""):
+        self.error_label.configure(text=message)
 
     # =================================
     # VALIDATION
@@ -157,7 +196,12 @@ class ShortcutRecorder(ctk.CTkFrame):
     def normalize(cls, shortcut):
 
         if not shortcut or not shortcut.strip():
-            raise ValueError("Shortcut cannot be empty")
+            raise ValueError(
+                "Shortcut Cannot Be Empty"
+            )
+
+        # Accept +, - and spaces as separators
+        shortcut = shortcut.replace("-", "+").replace(" ", "+")
 
         parts = [
             part.strip().lower()
@@ -165,7 +209,9 @@ class ShortcutRecorder(ctk.CTkFrame):
         ]
 
         if not all(parts):
-            raise ValueError("Empty key in shortcut")
+            raise ValueError(
+                "Missing Key In Shortcut"
+            )
 
         normalized = []
 
@@ -175,12 +221,12 @@ class ShortcutRecorder(ctk.CTkFrame):
 
             if key not in pyautogui.KEYBOARD_KEYS:
                 raise ValueError(
-                    f"Unsupported key: {part}"
+                    f"Unsupported Key: {part}"
                 )
 
             if key in normalized:
                 raise ValueError(
-                    f"Duplicate key: {part}"
+                    f"Duplicate Key: {part}"
                 )
 
             normalized.append(key)
@@ -197,12 +243,12 @@ class ShortcutRecorder(ctk.CTkFrame):
 
         if not regular_keys:
             raise ValueError(
-                "Shortcut needs a main key"
+                "Shortcut Requires A Main Key"
             )
 
         if len(regular_keys) > 1:
             raise ValueError(
-                "Only one main key is allowed"
+                "Only One Main Key Is Allowed"
             )
 
         ordered_modifiers = [
@@ -210,10 +256,13 @@ class ShortcutRecorder(ctk.CTkFrame):
             if key in modifiers
         ]
 
-        return "+".join(
-            ordered_modifiers + regular_keys
-        )
+        result = ordered_modifiers + regular_keys
 
+        # Format for display: Ctrl+Alt+Shift+K
+        return "+".join(
+            key.capitalize() for key in result
+        )
+    
     # =================================
     # PUBLIC METHODS
     # =================================
@@ -226,10 +275,8 @@ class ShortcutRecorder(ctk.CTkFrame):
         value = self.normalize(shortcut)
 
         self.shortcut = value
-
         self.restore_display()
-
-        self.error_label.configure(text="")
+        self.show_error("")
 
         if notify and self.on_change:
             self.on_change(value)
@@ -237,20 +284,156 @@ class ShortcutRecorder(ctk.CTkFrame):
     def clear(self):
 
         self.shortcut = ""
+        self.original_shortcut = ""
+
         self.recording = False
         self.manual_mode = False
 
-        self.restore_display()
+        if self.editing:
+            self.exit_edit_mode()
+        else:
+            self.restore_display()
 
-        self.record_button.configure(
-            text="Record",
-            fg_color=["#3B8ED0", "#1F6AA5"]
-        )
-
-        self.error_label.configure(text="")
+        self.show_error("")
 
         if self.on_change:
             self.on_change("")
+
+    # =================================
+    # EDITING MODE MANAGEMENT
+    # =================================
+
+    def enter_edit_mode(self, mode):
+
+        if self.editing:
+            return
+
+        self.editing = True
+        self.original_shortcut = self.shortcut
+
+        self.manual_mode = mode == "manual"
+        self.recording = mode == "recording"
+
+        self.edit_button.grid_remove()
+        self.record_button.grid_remove()
+
+        # Apply button
+        self.apply_button = ctk.CTkButton(
+            self,
+            text="",
+            image=save_icon,
+            width=32,
+            height=32,
+            fg_color="#16A34A",
+            hover_color="#15803D",
+            command=self.apply_edit,
+        )
+
+        self.apply_button.grid(
+            row=0,
+            column=1,
+            padx=3,
+        )
+
+        # Cancel button
+        self.cancel_button = ctk.CTkButton(
+            self,
+            text="",
+            image=cancel_icon,
+            width=32,
+            height=32,
+            fg_color="#DC2626",
+            hover_color="#B91C1C",
+            command=self.cancel_edit,
+        )
+
+        self.cancel_button.grid(
+            row=0,
+            column=2,
+            padx=3,
+        )
+
+        # Rerecord button (recording mode only)
+        if mode == "recording":
+            self.record_again_button = ctk.CTkButton(
+                self,
+                text="",
+                image=record_icon,
+                width=32,
+                height=32,
+                fg_color="#2563EB",
+                hover_color="#1D4ED8",
+                command=self.rerecord,
+            )
+
+            # Initially hidden until first successful capture
+            self.record_again_button.grid(
+                row=0,
+                column=3,
+                padx=(3, 8),
+            )
+            self.record_again_button.grid_remove()
+
+    def exit_edit_mode(self):
+
+        self.editing = False
+        self.recording = False
+        self.manual_mode = False
+
+        self.unbind_editing_events()
+
+        self.apply_button.destroy()
+        self.cancel_button.destroy()
+
+        if self.record_again_button is not None:
+            self.record_again_button.destroy()
+            self.record_again_button = None
+
+        self.edit_button.grid()
+        self.record_button.grid()
+
+        self.restore_display()
+        self.show_error("")
+
+    def unbind_editing_events(self):
+
+        self.input.unbind("<Return>")
+        self.input.unbind("<Escape>")
+
+    # =================================
+    # MANUAL EDITING
+    # =================================
+
+    def start_manual_edit(self):
+
+        self.enter_edit_mode("manual")
+
+        self.recording = False
+        self.manual_mode = True
+
+        self.show_error("")
+
+        self.input.configure(
+            state="normal",
+            text_color=("gray10", "gray90")
+        )
+
+        self.input.delete(0, "end")
+        self.input.insert(0, self.shortcut)
+
+        self.input.focus_set()
+
+        self.input.bind(
+            "<Return>",
+            self.apply_edit,
+            add="+"
+        )
+
+        self.input.bind(
+            "<Escape>",
+            self.cancel_edit,
+            add="+"
+        )
 
     # =================================
     # RECORDING
@@ -258,34 +441,30 @@ class ShortcutRecorder(ctk.CTkFrame):
 
     def start_recording(self):
 
-        self.manual_mode = False
+        self.enter_edit_mode("recording")
+
+        self.show_error("")
+        self.rerecord()
+
+    def rerecord(self):
+
+        if not self.editing or not self.record_again_button:
+            return
+
         self.recording = True
+        self.manual_mode = False
 
-        self.error_label.configure(text="")
+        self.show_error("")
 
-        self.input.configure(state="normal")
-        self.input.delete(0, "end")
-        self.input.insert(0, "Press shortcut...")
         self.input.configure(
-            state="readonly",
+            state="normal",
             text_color="gray50"
         )
 
-        self.record_button.configure(
-            text="Cancel",
-            fg_color="#C0392B"
-        )
+        self.input.delete(0, "end")
+        self.input.insert(0, "Press shortcut...")
 
         self.input.focus_set()
-
-    def stop_recording(self):
-
-        self.recording = False
-
-        self.record_button.configure(
-            text="Record",
-            fg_color=["#3B8ED0", "#1F6AA5"]
-        )
 
     def get_modifiers(self, event):
 
@@ -323,21 +502,14 @@ class ShortcutRecorder(ctk.CTkFrame):
 
     def on_key_press(self, event):
 
-        if not self.recording:
+        if not self.editing or not self.recording:
             return
 
         key = event.keysym.lower()
 
-        # Cancel recording
+        # Escape cancels the entire recording session
         if key == "escape":
-            self.stop_recording()
-            self.restore_display()
-            return "break"
-
-        # Clear shortcut
-        if key in ("backspace", "delete"):
-            self.stop_recording()
-            self.clear()
+            self.cancel_edit()
             return "break"
 
         # Ignore modifier-only events
@@ -367,77 +539,32 @@ class ShortcutRecorder(ctk.CTkFrame):
                 "+".join(modifiers + [key])
             )
 
-            self.stop_recording()
-            self.set(value)
+            self.input.configure(state="normal")
+            self.input.delete(0, "end")
+            self.input.insert(0, value)
+
+            self.input.configure(
+                state="readonly",
+                text_color=("gray10", "gray90")
+            )
+
+            self.recording = False
+
+            # Show rerecord button after successful capture
+            self.record_again_button.grid()
+
+            self.show_error("")
 
         except ValueError as error:
-
-            self.stop_recording()
-            self.restore_display()
-
-            self.error_label.configure(
-                text=str(error)
-            )
+            self.show_error(str(error))
 
         return "break"
 
     # =================================
-    # MANUAL EDITING
+    # APPLY / CANCEL
     # =================================
 
-    def start_manual_edit(self):
-
-        self.recording = False
-        self.manual_mode = True
-
-        self.error_label.configure(text="")
-
-        self.input.configure(
-            state="normal",
-            text_color=("gray10", "gray90")
-        )
-
-        self.input.delete(0, "end")
-        self.input.insert(0, self.shortcut)
-
-        self.record_button.grid_remove()
-
-        self.edit_button.configure(
-            text="Save",
-            command=self.save_manual
-        )
-
-        self.cancel_button = ctk.CTkButton(
-            self,
-            text="Cancel",
-            width=70,
-            height=38,
-            fg_color="gray",
-            command=self.cancel_manual
-        )
-
-        self.cancel_button.grid(
-            row=0,
-            column=3,
-            padx=(3, 8),
-            pady=8
-        )
-
-        self.input.focus_set()
-
-        self.input.bind(
-            "<Return>",
-            self.save_manual,
-            add="+"
-        )
-
-        self.input.bind(
-            "<Escape>",
-            self.cancel_manual,
-            add="+"
-        )
-
-    def save_manual(self, event=None):
+    def apply_edit(self, event=None):
 
         try:
 
@@ -445,40 +572,26 @@ class ShortcutRecorder(ctk.CTkFrame):
                 self.input.get()
             )
 
-            self.finish_manual_edit()
-            self.set(value)
+            self.shortcut = value
+
+            self.show_error("")
+            self.exit_edit_mode()
+
+            if self.on_change:
+                self.on_change(value)
 
         except ValueError as error:
 
-            self.error_label.configure(
-                text=str(error)
-            )
+            self.show_error(str(error))
+            return "break"
 
         return "break"
 
-    def cancel_manual(self, event=None):
+    def cancel_edit(self, event=None):
 
-        self.finish_manual_edit()
-        self.restore_display()
+        self.shortcut = self.original_shortcut
+
+        self.show_error("")
+        self.exit_edit_mode()
 
         return "break"
-
-    def finish_manual_edit(self):
-
-        self.manual_mode = False
-
-        self.input.configure(state="readonly")
-
-        self.input.unbind("<Return>")
-        self.input.unbind("<Escape>")
-
-        self.cancel_button.destroy()
-
-        self.edit_button.configure(
-            text="✎",
-            command=self.start_manual_edit
-        )
-
-        self.record_button.grid()
-
-        self.error_label.configure(text="")
