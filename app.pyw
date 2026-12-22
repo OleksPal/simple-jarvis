@@ -197,7 +197,7 @@ class App(ctk.CTk):
     
     def _create_command_list(self):
         self.command_container = ctk.CTkFrame(
-            self.commands_tab, 
+            self.commands_tab,
             width=290,
             fg_color="transparent",
             corner_radius=12,
@@ -214,29 +214,20 @@ class App(ctk.CTk):
         )
 
         self.command_container.grid_columnconfigure(0, weight=1)
-        self.command_container.grid_rowconfigure(0, weight=1)
+        self.command_container.grid_rowconfigure(2, weight=1)
 
-        self.command_list = ctk.CTkScrollableFrame(
-            self.command_container,
-            fg_color="transparent"
-        )
-
-        self.command_list.grid(
-            row=0,
-            column=0,
-            sticky="nsew",
-            padx=5,
-            pady=5,
-        )
-        
-        # Command name filter
+        # Command name filter (outside scrollable frame)
         self.command_filter_entry = ctk.CTkEntry(
-            self.command_list,
+            self.command_container,
             fg_color="transparent",
             placeholder_text="Пошук команд...",
         )
-        self.command_filter_entry.pack(
-            fill="x",
+
+        self.command_filter_entry.grid(
+            row=0,
+            column=0,
+            sticky="ew",
+            padx=5,
             pady=(5, 10),
         )
 
@@ -245,17 +236,35 @@ class App(ctk.CTk):
             self.filter_commands,
         )
 
+        # Add command button (outside scrollable frame)
         self.add_command_button = ctk.CTkButton(
-            self.command_list,
+            self.command_container,
             text="Додати нову команду",
             image=add_icon,
             command=self.add_new_command,
         )
 
-        self.add_command_button.pack(
-            fill="x",
-            pady=(5, 10),
-    )
+        self.add_command_button.grid(
+            row=1,
+            column=0,
+            sticky="ew",
+            padx=5,
+            pady=(0, 10),
+        )
+
+        # Scrollable command list (below the controls)
+        self.command_list = ctk.CTkScrollableFrame(
+            self.command_container,
+            fg_color="transparent",
+        )
+
+        self.command_list.grid(
+            row=2,
+            column=0,
+            sticky="nsew",
+            padx=5,
+            pady=(0, 5),
+        )
     
     def _create_settings_panel(self):
         self.settings_container = ctk.CTkFrame(
