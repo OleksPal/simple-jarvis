@@ -123,6 +123,7 @@ class App(ctk.CTk):
             master=self.main_container,
             on_start=self.start_assistant,
             on_stop=self.stop_assistant,
+            on_manual_command=self.request_manual_command,
         )
 
         self.assistant_control.grid(
@@ -165,6 +166,7 @@ class App(ctk.CTk):
         # A new event is created for every execution.
         self.assistant_stop_event = threading.Event()
         self.assistant_events = queue.Queue()
+        self.command_request_event = threading.Event()
 
         # Persistent resources, reused across Start/Stop cycles.
         self.assistant_resources = {
@@ -661,6 +663,7 @@ class App(ctk.CTk):
                 voice=resources["voice"],
                 stop_event=stop_event,
                 status_callback=self._report_status,
+                command_event=self.command_request_event,
             )
 
         except Exception:
@@ -866,6 +869,10 @@ class App(ctk.CTk):
             )
         else:
             delete_shortcut(shortcut_path)
+
+    def request_manual_command(self):
+        if self.assistant_running:
+            self.command_request_event.set()
 
 if __name__ == "__main__":
     ctk.set_appearance_mode("dark")

@@ -159,6 +159,7 @@ def start_loop(
     voice,
     stop_event=None,
     status_callback=None,
+    command_event=None,
 ):
     def set_status(status):
         if status_callback:
@@ -176,6 +177,7 @@ def start_loop(
             sample_rate=config.sample_rate,
             threshold=config.wakeword_threshold,
             stop_event=stop_event,
+            command_event=command_event,
         )
 
         if not detected:

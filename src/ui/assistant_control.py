@@ -38,6 +38,7 @@ class AssistantControl(ctk.CTkFrame):
         master,
         on_start,
         on_stop,
+        on_manual_command=None,
         **kwargs,
     ):
         super().__init__(
@@ -51,11 +52,13 @@ class AssistantControl(ctk.CTkFrame):
 
         self.on_start = on_start
         self.on_stop = on_stop
+        self.on_manual_command_callback = on_manual_command
         self.status = "Зупинено"
 
         self.overlay_toolbar = OverlayToolbar(
             self.winfo_toplevel(),
             on_microphone=self._toggle,
+            on_manual_command=self.on_manual_command_callback,
         )
         self.overlay_toolbar.withdraw()
 
@@ -223,3 +226,7 @@ class AssistantControl(ctk.CTkFrame):
             self.overlay_toolbar.hide()
         else:
             self.overlay_toolbar.show()
+
+    def on_manual_command(self):
+        if self.on_manual_command_callback:
+            self.on_manual_command_callback()

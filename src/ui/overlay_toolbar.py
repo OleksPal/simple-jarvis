@@ -57,11 +57,13 @@ class OverlayToolbar(ctk.CTkToplevel):
     def __init__(
         self,
         master,
-        on_microphone=None
+        on_microphone=None,
+        on_manual_command=None,
     ):
         super().__init__(master)
 
         self.on_microphone = on_microphone
+        self.on_manual_command = on_manual_command
         self.mic_enabled = True
 
         self.overrideredirect(True)
@@ -164,6 +166,7 @@ class OverlayToolbar(ctk.CTkToplevel):
             fg_color="transparent",
             hover_color="#4B5563",
             cursor="hand2",
+            command=self.on_manual_command,
         )
         self.activation_button.pack(side="left")
 
