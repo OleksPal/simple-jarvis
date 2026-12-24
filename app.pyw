@@ -283,6 +283,7 @@ class App(ctk.CTk):
             master=self.settings_container,
             on_save=self.save_config,
             get_input_endpoints=get_input_endpoints,
+            on_mic_level=self.assistant_control.overlay_toolbar.update_mic_level,
         )
 
         self.settings_view.pack(
