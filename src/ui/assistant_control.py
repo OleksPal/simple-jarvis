@@ -204,6 +204,8 @@ class AssistantControl(ctk.CTkFrame):
             status not in {"Зупинено", "Зупиняюсь...", "Помилка"}
         )
 
+        self.overlay_toolbar.set_status(status)
+
     def _toggle(self):
         if self.status in {"Ініціалізація...", "Зупиняюсь..."}:
             return
