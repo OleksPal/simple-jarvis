@@ -54,7 +54,8 @@ class AssistantControl(ctk.CTkFrame):
         self.status = "Зупинено"
 
         self.overlay_toolbar = OverlayToolbar(
-            self.winfo_toplevel()
+            self.winfo_toplevel(),
+            on_microphone=self._toggle,
         )
         self.overlay_toolbar.withdraw()
 
@@ -197,6 +198,10 @@ class AssistantControl(ctk.CTkFrame):
                 "#15803D" if status in {"Зупинено", "Помилка"} else
                 "#B91C1C"
             ),
+        )
+
+        self.overlay_toolbar.set_microphone_state(
+            status not in {"Зупинено", "Зупиняюсь...", "Помилка"}
         )
 
     def _toggle(self):

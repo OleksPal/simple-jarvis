@@ -11,6 +11,12 @@ mic_icon = icon_to_ctkimage(
     scale_to_width=16,
 )
 
+mic_muted_icon = icon_to_ctkimage(
+    "microphone-slash",
+    fill="#FFFFFF",
+    scale_to_width=26,
+)
+
 activation_wait_icon = icon_to_ctkimage(
     "ear-listen",
     fill="#FFFFFF",
@@ -56,6 +62,7 @@ class OverlayToolbar(ctk.CTkToplevel):
         super().__init__(master)
 
         self.on_microphone = on_microphone
+        self.mic_enabled = True
 
         self.overrideredirect(True)
         self.attributes("-topmost", True)
@@ -118,9 +125,19 @@ class OverlayToolbar(ctk.CTkToplevel):
             padx=5,
         )
 
+        # Fixed-size microphone container
+        self.mic_container = ctk.CTkFrame(
+            self.row,
+            width=40,
+            height=40,
+            fg_color="transparent",
+        )
+        self.mic_container.pack(side="left")
+        self.mic_container.pack_propagate(False)
+
         # Microphone button
         self.mic_button = ctk.CTkButton(
-            self.row,
+            self.mic_container,
             text="",
             image=mic_icon,
             width=40,
@@ -131,7 +148,10 @@ class OverlayToolbar(ctk.CTkToplevel):
             cursor="hand2",
             command=self.on_microphone,
         )
-        self.mic_button.pack(side="left")
+        self.mic_button.place(
+            relwidth=1,
+            relheight=1,
+        )
 
         # Mode button
         self.activation_button = ctk.CTkButton(
@@ -347,3 +367,21 @@ class OverlayToolbar(ctk.CTkToplevel):
 
         app.restore_window()
         app.tabview.set("Налаштування")
+
+    def set_microphone_state(self, enabled):
+        self.mic_enabled = enabled
+
+        icon = mic_icon if enabled else mic_muted_icon
+        self.mic_button.configure(image=icon)
+
+        if enabled:
+            self.mic_level_bar.place(
+                relx=0.5,
+                rely=1.0,
+                relwidth=0.65,
+                anchor="s",
+                y=-5,
+            )
+        else:
+            self.mic_level_bar.place_forget()
+            self.mic_level_bar.set(0)
