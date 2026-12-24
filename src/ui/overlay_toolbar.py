@@ -51,13 +51,11 @@ class OverlayToolbar(ctk.CTkToplevel):
     def __init__(
         self,
         master,
-        on_microphone=None,
-        on_settings=None,
+        on_microphone=None
     ):
         super().__init__(master)
 
         self.on_microphone = on_microphone
-        self.on_settings = on_settings
 
         self.overrideredirect(True)
         self.attributes("-topmost", True)
@@ -160,7 +158,7 @@ class OverlayToolbar(ctk.CTkToplevel):
             fg_color="transparent",
             hover_color="#4B5563",
             cursor="hand2",
-            command=self.on_settings,
+            command=self.open_settings,
         )
         self.settings_button.pack(side="left")
 
@@ -343,3 +341,9 @@ class OverlayToolbar(ctk.CTkToplevel):
             | SWP_NOACTIVATE
             | SWP_FRAMECHANGED,
         )
+
+    def open_settings(self):
+        app = self.master
+
+        app.restore_window()
+        app.tabview.set("Налаштування")
