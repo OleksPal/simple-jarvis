@@ -388,3 +388,8 @@ class OverlayToolbar(ctk.CTkToplevel):
         else:
             self.mic_level_bar.place_forget()
             self.mic_level_bar.set(0)
+
+    def set_command_mode(self, enabled):
+        self.activation_button.configure(
+            image=command_mode_icon if enabled else activation_wait_icon
+        )

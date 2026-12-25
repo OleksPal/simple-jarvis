@@ -56,6 +56,7 @@ class App(ctk.CTk):
         self.commands_for_edit = load_commands(COMMANDS_PATH)
         self.rows = {}
         self.selected_command = None
+        self.command_mode_active = False
 
         self.config = init_utils.load_setup(CONFIG_PATH)
         self.config_store = ConfigStore(self.config)
@@ -371,7 +372,7 @@ class App(ctk.CTk):
             on_toggle=self.toggle_command,
         )
 
-        row.pack(fill="x", pady=3)
+        row.pack(fill="x", pady=1)
         self.rows[name] = row
 
         return row
@@ -484,6 +485,8 @@ class App(ctk.CTk):
 
     
     def start_assistant(self):
+        self.command_request_event.clear()
+
         # Never launch a second worker while the previous one is alive.
         if self.assistant_thread and self.assistant_thread.is_alive():
             return
@@ -664,6 +667,7 @@ class App(ctk.CTk):
                 stop_event=stop_event,
                 status_callback=self._report_status,
                 command_event=self.command_request_event,
+                command_mode_callback=self._report_command_mode,
             )
 
         except Exception:
@@ -672,7 +676,7 @@ class App(ctk.CTk):
 
         finally:
             self.assistant_running = False
-
+            self.assistant_events.put(("command_mode", False))
             self.assistant_events.put((
                 "status",
                 "Помилка" if failed else "Зупинено",
@@ -696,6 +700,10 @@ class App(ctk.CTk):
 
                 if event_type == "status":
                     self.assistant_control.set_status(value)
+
+                elif event_type == "command_mode":
+                    self.command_mode_active = value
+                    self.assistant_control.overlay_toolbar.set_command_mode(value)
 
         except queue.Empty:
             pass
@@ -871,8 +879,27 @@ class App(ctk.CTk):
             delete_shortcut(shortcut_path)
 
     def request_manual_command(self):
-        if self.assistant_running:
+        if not self.assistant_running:
+            return
+
+        if not self.command_mode_active:
+            # Enter command mode
+            self.command_mode_active = True
             self.command_request_event.set()
+
+            self.assistant_control.overlay_toolbar.set_command_mode(True)
+
+        else:
+            # Exit command mode and restart the listening loop
+            self.command_mode_active = False
+            self.command_request_event.clear()
+
+            self.assistant_control.overlay_toolbar.set_command_mode(False)
+
+            self.restart_assistant_if_running()
+
+    def _report_command_mode(self, enabled):
+        self.assistant_events.put(("command_mode", enabled))
 
 if __name__ == "__main__":
     ctk.set_appearance_mode("dark")
