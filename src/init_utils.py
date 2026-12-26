@@ -161,6 +161,7 @@ def start_loop(
     status_callback=None,
     command_event=None,
     command_mode_callback=None,
+    recognized_text_callback=None,
 ):
     def set_status(status):
         if status_callback:
@@ -259,6 +260,9 @@ def start_loop(
                 break
 
             recognized_text = " ".join(words)
+
+            if recognized_text_callback:
+                recognized_text_callback(recognized_text)
 
             if not recognized_text:
                 continue

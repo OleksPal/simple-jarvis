@@ -668,6 +668,7 @@ class App(ctk.CTk):
                 status_callback=self._report_status,
                 command_event=self.command_request_event,
                 command_mode_callback=self._report_command_mode,
+                recognized_text_callback=self._report_recognized_text,
             )
 
         except Exception:
@@ -704,6 +705,9 @@ class App(ctk.CTk):
                 elif event_type == "command_mode":
                     self.command_mode_active = value
                     self.assistant_control.overlay_toolbar.set_command_mode(value)
+
+                elif event_type == "recognized_text":
+                    self.assistant_control.overlay_toolbar.set_recognized_text(value)
 
         except queue.Empty:
             pass
@@ -900,6 +904,9 @@ class App(ctk.CTk):
 
     def _report_command_mode(self, enabled):
         self.assistant_events.put(("command_mode", enabled))
+
+    def _report_recognized_text(self, text):
+        self.assistant_events.put(("recognized_text", text))
 
 if __name__ == "__main__":
     ctk.set_appearance_mode("dark")

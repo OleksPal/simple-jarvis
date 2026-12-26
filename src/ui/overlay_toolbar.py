@@ -1,5 +1,6 @@
 
 import customtkinter as ctk
+import tkinter.font as tkfont
 import ctypes
 from ctypes import wintypes
 
@@ -94,6 +95,8 @@ class OverlayToolbar(ctk.CTkToplevel):
             padx=5,
             pady=5,
         )
+
+        self.bind("<Configure>", self._on_toolbar_configure)
 
         # Drag handle
         self.drag_area = ctk.CTkLabel(
@@ -246,6 +249,38 @@ class OverlayToolbar(ctk.CTkToplevel):
             add="+",
         )
 
+        # Recognized text popup
+        self.text_popup = ctk.CTkToplevel(self)
+        self.text_popup.overrideredirect(True)
+        self.text_popup.attributes("-topmost", True)
+        self.text_popup.withdraw()
+
+        self.text_popup_frame = ctk.CTkFrame(
+            self.text_popup,
+            corner_radius=8,
+            fg_color="#1E1E1E",
+            border_width=1,
+            border_color="#444444",
+        )
+        self.text_popup_frame.pack(fill="both", expand=True)
+
+        self.recognized_text_label = ctk.CTkLabel(
+            self.text_popup_frame,
+            text="",
+            font=("Arial", 12),
+            text_color="#FFFFFF",
+            anchor="w",
+            justify="left",
+            wraplength=350,
+        )
+        self.recognized_text_label.pack(
+            anchor="w",
+            padx=12,
+            pady=2,
+        )
+
+        self.text_popup_after_id = None
+
         self.after(100, self.set_no_activate)
 
     # Status
@@ -393,3 +428,72 @@ class OverlayToolbar(ctk.CTkToplevel):
         self.activation_button.configure(
             image=command_mode_icon if enabled else activation_wait_icon
         )
+
+    def set_recognized_text(self, text):
+        if self.text_popup_after_id is not None:
+            self.after_cancel(self.text_popup_after_id)
+            self.text_popup_after_id = None
+
+        if not text:
+            self.text_popup.withdraw()
+            return
+
+        self.update_idletasks()
+
+        max_width = self.winfo_width() - 12
+
+        text_font = tkfont.Font(
+            font=self.recognized_text_label.cget("font")
+        )
+
+        display_text = text
+
+        if text_font.measure(display_text) > max_width:
+            while display_text and text_font.measure(display_text + "...") > max_width:
+                display_text = display_text[:-1]
+
+            display_text = display_text.rstrip() + "..."
+
+        self.recognized_text_label.configure(
+            text=display_text,
+            wraplength=self.winfo_width() - 24,
+        )
+
+        self.text_popup.deiconify()
+        self.text_popup.attributes("-topmost", True)
+
+        self._position_text_popup()
+
+        self.text_popup_after_id = self.after(
+            10000,
+            self._hide_text_popup,
+        )
+
+    def _hide_text_popup(self):
+        self.text_popup.withdraw()
+        self.text_popup_after_id = None
+
+    def _position_text_popup(self):
+        if not hasattr(self, "text_popup"):
+            return
+
+        if not self.text_popup.winfo_exists():
+            return
+
+        if not self.text_popup.winfo_viewable():
+            return
+
+        self.text_popup.update_idletasks()
+
+        max_width = self.winfo_width()
+        width = min(self.text_popup.winfo_reqwidth(), max_width)
+        height = self.text_popup.winfo_reqheight()
+
+        x = self.winfo_rootx()
+        y = self.winfo_y() + self.winfo_height() + 5
+
+        self.text_popup.geometry(f"{width}x{height}+{x}+{y}")
+
+    def _on_toolbar_configure(self, event):
+        if event.widget is self and hasattr(self, "text_popup"):
+            self.after_idle(self._position_text_popup)
