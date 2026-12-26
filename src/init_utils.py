@@ -159,6 +159,9 @@ def start_loop(
     voice,
     stop_event=None,
     status_callback=None,
+    command_event=None,
+    command_mode_callback=None,
+    recognized_text_callback=None,
 ):
     def set_status(status):
         if status_callback:
@@ -176,6 +179,7 @@ def start_loop(
             sample_rate=config.sample_rate,
             threshold=config.wakeword_threshold,
             stop_event=stop_event,
+            command_event=command_event,
         )
 
         if not detected:
@@ -185,7 +189,19 @@ def start_loop(
         if stop_event is not None and stop_event.is_set():
             break
 
-        logger.info("Ключову фразу розпізнано!")
+        manual_triggered = command_event is not None and command_event.is_set()
+
+        if not detected:
+            break
+
+        if stop_event is not None and stop_event.is_set():
+            break
+
+        if manual_triggered:
+            logger.info("Ручний запуск команди.")
+        else:
+            logger.info("Ключову фразу розпізнано!")
+            
         set_status("Говорю")
 
         config = config_store.get()
@@ -196,6 +212,9 @@ def start_loop(
 
         follow_up_deadline = None
         phrases = get_phrases(commands)
+
+        if command_mode_callback:
+            command_mode_callback(True)
 
         while stop_event is None or not stop_event.is_set():
             config = config_store.get()
@@ -242,6 +261,9 @@ def start_loop(
 
             recognized_text = " ".join(words)
 
+            if recognized_text_callback:
+                recognized_text_callback(recognized_text)
+
             if not recognized_text:
                 continue
 
@@ -279,3 +301,6 @@ def start_loop(
 
             cleanup_memory()
             follow_up_deadline = time.monotonic() + config.follow_up_timeout
+
+        if command_mode_callback:
+            command_mode_callback(False)

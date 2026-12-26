@@ -2,10 +2,18 @@
 import customtkinter as ctk
 from ctkfontawesome import icon_to_ctkimage
 
+from src.ui.overlay_toolbar import OverlayToolbar
+
 microphone_icon = icon_to_ctkimage(
     "microphone",
     fill="#FFFFFF",
     scale_to_width=12
+)
+
+toolbar_icon = icon_to_ctkimage(
+    "picture-in-picture",
+    fill="#FFFFFF",
+    scale_to_width=18,
 )
 
 class AssistantControl(ctk.CTkFrame):
@@ -30,6 +38,7 @@ class AssistantControl(ctk.CTkFrame):
         master,
         on_start,
         on_stop,
+        on_manual_command=None,
         **kwargs,
     ):
         super().__init__(
@@ -43,10 +52,19 @@ class AssistantControl(ctk.CTkFrame):
 
         self.on_start = on_start
         self.on_stop = on_stop
+        self.on_manual_command_callback = on_manual_command
         self.status = "Зупинено"
+
+        self.overlay_toolbar = OverlayToolbar(
+            self.winfo_toplevel(),
+            on_microphone=self._toggle,
+            on_manual_command=self.on_manual_command_callback,
+        )
+        self.overlay_toolbar.withdraw()
 
         self.grid_columnconfigure(0, weight=1)
         self.grid_columnconfigure(1, weight=0)
+        self.grid_columnconfigure(2, weight=0)
 
         # Left side: title and status stacked vertically.
         info_frame = ctk.CTkFrame(
@@ -114,7 +132,27 @@ class AssistantControl(ctk.CTkFrame):
         )
         self.status_label.pack(side="left")
 
-        # Right side: compact Start/Stop button.
+        # Right side: toolbar + compact Start/Stop button.       
+
+        self.toolbar_button = ctk.CTkButton(
+            self,
+            text="",
+            image=toolbar_icon,
+            width=32,
+            height=32,
+            corner_radius=8,
+            fg_color="#374151",
+            hover_color="#4B5563",
+            command=self.toggle_overlay_toolbar,
+        )
+
+        self.toolbar_button.grid(
+            row=0,
+            column=1,
+            padx=5,
+            pady=14,
+        )
+
         self.control_button = ctk.CTkButton(
             self,
             text="Старт",
@@ -122,16 +160,16 @@ class AssistantControl(ctk.CTkFrame):
             height=32,
             font=ctk.CTkFont(
                 family="Arial",
-                size=13,
+                size=14,
                 weight="bold",
             ),
             command=self._toggle,
         )
         self.control_button.grid(
             row=0,
-            column=1,
+            column=2,
             sticky="e",
-            padx=(10, 16),
+            padx=(5, 16),
             pady=14,
         )
 
@@ -165,6 +203,12 @@ class AssistantControl(ctk.CTkFrame):
             ),
         )
 
+        self.overlay_toolbar.set_microphone_state(
+            status not in {"Зупинено", "Зупиняюсь...", "Помилка"}
+        )
+
+        self.overlay_toolbar.set_status(status)
+
     def _toggle(self):
         if self.status in {"Ініціалізація...", "Зупиняюсь..."}:
             return
@@ -175,3 +219,14 @@ class AssistantControl(ctk.CTkFrame):
         else:
             self.set_status("Зупиняюсь...")
             self.on_stop()
+
+    def toggle_overlay_toolbar(self):
+
+        if self.overlay_toolbar.winfo_viewable():
+            self.overlay_toolbar.hide()
+        else:
+            self.overlay_toolbar.show()
+
+    def on_manual_command(self):
+        if self.on_manual_command_callback:
+            self.on_manual_command_callback()

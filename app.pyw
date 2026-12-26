@@ -56,6 +56,7 @@ class App(ctk.CTk):
         self.commands_for_edit = load_commands(COMMANDS_PATH)
         self.rows = {}
         self.selected_command = None
+        self.command_mode_active = False
 
         self.config = init_utils.load_setup(CONFIG_PATH)
         self.config_store = ConfigStore(self.config)
@@ -123,6 +124,7 @@ class App(ctk.CTk):
             master=self.main_container,
             on_start=self.start_assistant,
             on_stop=self.stop_assistant,
+            on_manual_command=self.request_manual_command,
         )
 
         self.assistant_control.grid(
@@ -165,6 +167,7 @@ class App(ctk.CTk):
         # A new event is created for every execution.
         self.assistant_stop_event = threading.Event()
         self.assistant_events = queue.Queue()
+        self.command_request_event = threading.Event()
 
         # Persistent resources, reused across Start/Stop cycles.
         self.assistant_resources = {
@@ -197,7 +200,7 @@ class App(ctk.CTk):
     
     def _create_command_list(self):
         self.command_container = ctk.CTkFrame(
-            self.commands_tab, 
+            self.commands_tab,
             width=290,
             fg_color="transparent",
             corner_radius=12,
@@ -214,29 +217,20 @@ class App(ctk.CTk):
         )
 
         self.command_container.grid_columnconfigure(0, weight=1)
-        self.command_container.grid_rowconfigure(0, weight=1)
+        self.command_container.grid_rowconfigure(2, weight=1)
 
-        self.command_list = ctk.CTkScrollableFrame(
-            self.command_container,
-            fg_color="transparent"
-        )
-
-        self.command_list.grid(
-            row=0,
-            column=0,
-            sticky="nsew",
-            padx=5,
-            pady=5,
-        )
-        
-        # Command name filter
+        # Command name filter (outside scrollable frame)
         self.command_filter_entry = ctk.CTkEntry(
-            self.command_list,
+            self.command_container,
             fg_color="transparent",
             placeholder_text="Пошук команд...",
         )
-        self.command_filter_entry.pack(
-            fill="x",
+
+        self.command_filter_entry.grid(
+            row=0,
+            column=0,
+            sticky="ew",
+            padx=5,
             pady=(5, 10),
         )
 
@@ -245,17 +239,35 @@ class App(ctk.CTk):
             self.filter_commands,
         )
 
+        # Add command button (outside scrollable frame)
         self.add_command_button = ctk.CTkButton(
-            self.command_list,
+            self.command_container,
             text="Додати нову команду",
             image=add_icon,
             command=self.add_new_command,
         )
 
-        self.add_command_button.pack(
-            fill="x",
-            pady=(5, 10),
-    )
+        self.add_command_button.grid(
+            row=1,
+            column=0,
+            sticky="ew",
+            padx=5,
+            pady=(0, 10),
+        )
+
+        # Scrollable command list (below the controls)
+        self.command_list = ctk.CTkScrollableFrame(
+            self.command_container,
+            fg_color="transparent",
+        )
+
+        self.command_list.grid(
+            row=2,
+            column=0,
+            sticky="nsew",
+            padx=5,
+            pady=(0, 5),
+        )
     
     def _create_settings_panel(self):
         self.settings_container = ctk.CTkFrame(
@@ -274,6 +286,7 @@ class App(ctk.CTk):
             master=self.settings_container,
             on_save=self.save_config,
             get_input_endpoints=get_input_endpoints,
+            on_mic_level=self.assistant_control.overlay_toolbar.update_mic_level,
         )
 
         self.settings_view.pack(
@@ -359,7 +372,7 @@ class App(ctk.CTk):
             on_toggle=self.toggle_command,
         )
 
-        row.pack(fill="x", pady=3)
+        row.pack(fill="x", pady=1)
         self.rows[name] = row
 
         return row
@@ -472,6 +485,8 @@ class App(ctk.CTk):
 
     
     def start_assistant(self):
+        self.command_request_event.clear()
+
         # Never launch a second worker while the previous one is alive.
         if self.assistant_thread and self.assistant_thread.is_alive():
             return
@@ -651,6 +666,9 @@ class App(ctk.CTk):
                 voice=resources["voice"],
                 stop_event=stop_event,
                 status_callback=self._report_status,
+                command_event=self.command_request_event,
+                command_mode_callback=self._report_command_mode,
+                recognized_text_callback=self._report_recognized_text,
             )
 
         except Exception:
@@ -659,7 +677,7 @@ class App(ctk.CTk):
 
         finally:
             self.assistant_running = False
-
+            self.assistant_events.put(("command_mode", False))
             self.assistant_events.put((
                 "status",
                 "Помилка" if failed else "Зупинено",
@@ -683,6 +701,13 @@ class App(ctk.CTk):
 
                 if event_type == "status":
                     self.assistant_control.set_status(value)
+
+                elif event_type == "command_mode":
+                    self.command_mode_active = value
+                    self.assistant_control.overlay_toolbar.set_command_mode(value)
+
+                elif event_type == "recognized_text":
+                    self.assistant_control.overlay_toolbar.set_recognized_text(value)
 
         except queue.Empty:
             pass
@@ -856,6 +881,32 @@ class App(ctk.CTk):
             )
         else:
             delete_shortcut(shortcut_path)
+
+    def request_manual_command(self):
+        if not self.assistant_running:
+            return
+
+        if not self.command_mode_active:
+            # Enter command mode
+            self.command_mode_active = True
+            self.command_request_event.set()
+
+            self.assistant_control.overlay_toolbar.set_command_mode(True)
+
+        else:
+            # Exit command mode and restart the listening loop
+            self.command_mode_active = False
+            self.command_request_event.clear()
+
+            self.assistant_control.overlay_toolbar.set_command_mode(False)
+
+            self.restart_assistant_if_running()
+
+    def _report_command_mode(self, enabled):
+        self.assistant_events.put(("command_mode", enabled))
+
+    def _report_recognized_text(self, text):
+        self.assistant_events.put(("recognized_text", text))
 
 if __name__ == "__main__":
     ctk.set_appearance_mode("dark")

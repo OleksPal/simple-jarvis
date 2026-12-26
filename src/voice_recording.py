@@ -185,6 +185,7 @@ def wait_for_wake_word(
     sample_rate: int,
     threshold: float = 0.5,
     stop_event=None,
+    command_event=None,
 ):
     """Listen for a wake word until detected or stopped."""
 
@@ -228,6 +229,10 @@ def wait_for_wake_word(
             extra_settings=sd.WasapiSettings(exclusive=False),
         ):
             while stop_event is None or not stop_event.is_set():
+                if command_event is not None and command_event.is_set():
+                    command_event.clear()
+                    return "manual"
+
                 try:
                     chunk = audio_queue.get(timeout=0.1)
                 except queue.Empty:
@@ -247,13 +252,16 @@ def wait_for_wake_word(
                     -32768,
                     32767,
                 ).astype(np.int16)
-
                 
                 offset = 0
 
                 while offset < len(chunk_int16):
                     if stop_event is not None and stop_event.is_set():
                         return False
+
+                    if command_event is not None and command_event.is_set():
+                        command_event.clear()
+                        return "manual"
 
                     count = min(
                         1280 - frame_fill,

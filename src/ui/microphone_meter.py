@@ -13,6 +13,7 @@ class MicrophoneMeter(ctk.CTkFrame):
         master,
         device_index=None,
         sample_rate=44100,
+        on_level=None,
         **kwargs,
     ):
         super().__init__(
@@ -23,6 +24,7 @@ class MicrophoneMeter(ctk.CTkFrame):
 
         self.device_index = device_index
         self.sample_rate = sample_rate
+        self.on_level = on_level
 
         self.audio_stream = None
         self.audio_lock = threading.Lock()
@@ -202,6 +204,9 @@ class MicrophoneMeter(ctk.CTkFrame):
 
             with self.audio_lock:
                 level = self.audio_level
+
+            if self.on_level:
+                self.on_level(level)
 
             # No artificial smoothing or averaging.
             self.display_level = level

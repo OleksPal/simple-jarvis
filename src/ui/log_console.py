@@ -101,13 +101,13 @@ class LogConsole(ctk.CTkFrame):
             width=32,
             height=36,
             command=self.clear,
-            fg_color="#111827",
+            fg_color="transparent",
             hover_color="#1F2937",
             corner_radius=10,
             border_width=0,
         ).place(
             relx=1.0,
-            x=-5,
+            x=-15,
             y=5,
             anchor="ne",
         )

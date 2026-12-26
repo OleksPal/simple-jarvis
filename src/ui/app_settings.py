@@ -80,10 +80,19 @@ class AppSettings(ctk.CTkFrame):
         "small": "Маленька",
     }
 
-    def __init__(self, master, on_save=None, on_cancel=None, get_input_endpoints=None, **kwargs):
+    def __init__(
+        self,
+        master,
+        on_save=None,
+        on_cancel=None,
+        get_input_endpoints=None,
+        on_mic_level=None,
+        **kwargs
+    ):
         super().__init__(master, fg_color="transparent", **kwargs)
 
         self.get_input_endpoints = get_input_endpoints
+        self.on_mic_level = on_mic_level
 
         self.on_save_callback = on_save
         self.on_cancel_callback = on_cancel
@@ -1158,6 +1167,7 @@ class AppSettings(ctk.CTkFrame):
                 selected_endpoint["sample_rate"]
                 if selected_endpoint else 44100
             ),
+            on_level=self.on_mic_level
         )
 
         self.microphone_meter.pack(
@@ -1165,6 +1175,7 @@ class AppSettings(ctk.CTkFrame):
             pady=(5, 0),
         )
 
+        on_level=self.on_mic_level
 
     def on_microphone_change(self, value):
 
