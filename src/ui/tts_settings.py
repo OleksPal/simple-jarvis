@@ -139,7 +139,7 @@ class TTSEventCard(ctk.CTkFrame):
         self.test_button = ctk.CTkButton(
             self.body,
             image=volume_icon,
-            text="Прослухати приклад",
+            text="Прослухати",
             height=34,
             fg_color=("gray80", "#343434"),
             hover_color=("gray70", "#454545"),
