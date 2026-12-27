@@ -8,6 +8,7 @@ from src.init_utils import load_setup
 from src.speech_config import SpeechConfig
 from src.ui.tooltip import ToolTip
 from src.ui.microphone_meter import MicrophoneMeter
+from src.ui.tts_settings import TTSSettings
 
 from pathlib import Path
 
@@ -523,6 +524,14 @@ class AppSettings(ctk.CTkFrame):
 
         # TTS
         self._add_section("Синтез мовлення (TTS)", tts_icon)
+
+        tts_settings = TTSSettings(self.content_frame)
+        tts_settings.pack(
+            fill="x",
+            expand=False,
+            padx=20,
+            pady=10
+        )
 
         # TTS/Speed
         tts_speed_header = ctk.CTkFrame(
