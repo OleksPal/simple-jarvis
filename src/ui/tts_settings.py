@@ -29,6 +29,8 @@ SPEAKER_OPTIONS = {
     for speaker_id in range(10)
 }
 
+HEADER_HOVER_COLOR = ("gray85", "gray25")
+
 PREVIEW_TEXT = "Прослухати"
 PREVIEW_BUSY_TEXT = "Відтворення..."
 PREVIEW_NOT_READY_TEXT = "Голос ще завантажується"
@@ -48,7 +50,7 @@ class TTSEventCard(ctk.CTkFrame):
     ):
         super().__init__(
             master,
-            corner_radius=10,
+            corner_radius=6,
             border_width=1,
             border_color=("gray80", "gray30"),
             fg_color="transparent",
@@ -61,32 +63,64 @@ class TTSEventCard(ctk.CTkFrame):
         self.expanded = False
 
         # Header
-        header = ctk.CTkFrame(self, fg_color="transparent")
-        header.pack(fill="x", padx=14, pady=10)
+        self.header = ctk.CTkFrame(
+            self,
+            fg_color="transparent",
+            cursor="hand2",
+        )
+        # A smaller gap would cover the rounded corners of the card border
+        self.header.pack(fill="x", padx=2, pady=2)
 
         self.enabled_variable = ctk.BooleanVar(value=event.enabled)
 
-        ctk.CTkCheckBox(
-            header,
-            text=title,
+        checkbox = ctk.CTkCheckBox(
+            self.header,
+            text="",
+            width=24,
             variable=self.enabled_variable,
             command=self._notify,
-        ).pack(side="left", padx=5)
+        )
+        checkbox.pack(side="left", padx=(17, 5), pady=8)
 
-        self.expand_button = ctk.CTkButton(
-            header,
+        # Separate from the checkbox, so clicking it opens the card
+        title_label = ctk.CTkLabel(self.header, text=title, cursor="hand2")
+        title_label.pack(side="left")
+
+        self.expand_icon = ctk.CTkLabel(
+            self.header,
             text="",
             image=chevron_down_icon,
             width=28,
-            height=28,
-            fg_color="transparent",
-            hover_color=("gray80", "gray35"),
-            command=self.toggle,
+            cursor="hand2",
         )
-        self.expand_button.pack(side="right")
+        self.expand_icon.pack(side="right", padx=(0, 12), pady=8)
+
+        for widget in (self.header, title_label, self.expand_icon):
+            widget.bind("<Button-1>", lambda _: self.toggle())
+
+        # The mouse leaves the row when it moves onto a widget inside it,
+        # so every widget has to keep the row highlighted
+        for widget in (self.header, checkbox, title_label, self.expand_icon):
+            widget.bind(
+                "<Enter>",
+                lambda _: self._set_highlight(True),
+            )
+            widget.bind(
+                "<Leave>",
+                lambda _: self._set_highlight(False),
+            )
 
         # Expandable content
-        self.body = ctk.CTkFrame(self, fg_color="transparent")
+        # The solid color covers the card highlight and stops it from redrawing
+        # all the settings inside, which would make hovering slow
+        self.panel = ctk.CTkFrame(
+            self,
+            corner_radius=0,
+            fg_color=self.cget("bg_color"),
+        )
+
+        self.body = ctk.CTkFrame(self.panel, fg_color="transparent")
+        self.body.pack(fill="x", padx=12, pady=(0, 10))
 
         ctk.CTkLabel(
             self.body,
@@ -182,12 +216,18 @@ class TTSEventCard(ctk.CTkFrame):
         self.expanded = not self.expanded
 
         if self.expanded:
-            self.body.pack(fill="x", padx=14, pady=(0, 12))
+            self.panel.pack(fill="x", padx=2, pady=(0, 2))
         else:
-            self.body.pack_forget()
+            self.panel.pack_forget()
 
-        self.expand_button.configure(
+        self.expand_icon.configure(
             image=chevron_up_icon if self.expanded else chevron_down_icon
+        )
+
+    def _set_highlight(self, active):
+        """Highlight the card. The settings of an open card cover their part."""
+        self.configure(
+            fg_color=HEADER_HOVER_COLOR if active else "transparent"
         )
 
     def preview(self):
