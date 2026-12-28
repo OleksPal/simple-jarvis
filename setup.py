@@ -33,6 +33,8 @@ from src.tts import (
     MODEL_FILES as TTS_MODEL_FILES,
     MODEL_NAME as TTS_MODEL_NAME,
     load_voice,
+    prepare_phrase,
+    remove_phrases,
     speak,
 )
 from src.voice_recognition import create_speech_recognition_model, find_best_microphone
@@ -396,6 +398,24 @@ if not all((TTS_MODEL_DIR / name).is_file() for name in TTS_MODEL_FILES.values()
 voice = load_voice()
 
 print(f"[{GREEN}OK{RESET}] Модель озвучення готова до використання: {TTS_MODEL_DIR}")
+print("Створення стандартних голосових фраз...")
+
+# The config was reset to defaults, so the old recordings are outdated
+default_events = default_tts_events()
+remove_phrases(default_events)
+
+for name, event in default_events.items():
+    if event.enabled:
+        prepare_phrase(
+            voice,
+            name,
+            event.phrase,
+            event.speed,
+            event.speaker_id,
+            event.num_steps,
+        )
+
+print(f"[{GREEN}OK{RESET}] Голосові фрази створено")
 print(f"[{GREEN}OK{RESET}] Відтворюється голос!")
 speak(voice, "Тест голосу")
 

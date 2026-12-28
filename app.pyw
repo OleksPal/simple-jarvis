@@ -13,9 +13,9 @@ from src.ui.app_settings import AppSettings
 from src.check_microphone import get_input_endpoints
 from src.command_manager import load_commands, load_enabled_commands, save_commands, get_phrases
 from src.logger import setup_logger
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from src.config_store import ConfigStore
-from src.tts import speak
+from src.tts import remove_phrases, speak
 from src.ui.log_console import LogConsole
 from src.ui.assistant_control import AssistantControl
 
@@ -164,6 +164,7 @@ class App(ctk.CTk):
         # Assistant state
         self.assistant_thread = None
         self.launch_announced = False
+        self.outdated_tts_events = set()
         self.assistant_running = False
         self.restart_requested = False
 
@@ -589,7 +590,12 @@ class App(ctk.CTk):
 
             resources["voice"] = new_voice
 
-        # Only phrases missing from the cache are generated.
+        # The previous run could still be recording a phrase with the old
+        # settings when they were changed, so remove these recordings again.
+        while self.outdated_tts_events:
+            remove_phrases([self.outdated_tts_events.pop()])
+
+        # Only missing phrases are generated.
         init_utils.setup_tts_phrases(
             resources["voice"],
             config,
@@ -742,9 +748,24 @@ class App(ctk.CTk):
             return set()
 
         return {
-            (event.phrase, event.speed, event.speaker_id, event.num_steps)
-            for event in config.tts_events.values()
+            (name, event.phrase, event.speed, event.speaker_id, event.num_steps)
+            for name, event in config.tts_events.items()
             if event.enabled
+        }
+
+    @staticmethod
+    def _get_outdated_tts_events(old, new):
+        """Return the events whose recording no longer matches the settings."""
+
+        def get_recording_settings(event):
+            # These two don't affect the recorded audio
+            return replace(event, enabled=True, volume=1.0)
+
+        return {
+            name
+            for name, event in new.tts_events.items()
+            if get_recording_settings(event)
+            != get_recording_settings(old.tts_events[name])
         }
 
     def preview_tts(self, event):
@@ -890,6 +911,11 @@ class App(ctk.CTk):
             except Exception as e:
                 print(f"Failed to update autostart: {e}")
                 raise
+
+        # Remove before saving: a missing recording is always generated again.
+        outdated_events = self._get_outdated_tts_events(old_config, config)
+        self.outdated_tts_events |= outdated_events
+        remove_phrases(outdated_events)
 
         import json
 

@@ -8,7 +8,12 @@ import soundfile as sf
 
 MODEL_NAME = "sherpa-onnx-supertonic-3-tts-int8-2026-05-11"
 MODEL_DIR = Path("resources/tts/supertonic")
+
+# Phrases of the saved events
 CACHE_DIR = Path("resources/tts/cache")
+
+# Trial recordings, removed on every app launch
+PREVIEW_DIR = CACHE_DIR / "preview"
 
 # Model option -> file name
 MODEL_FILES = {
@@ -78,18 +83,19 @@ def _is_silent(audio):
     return audio.size == 0 or np.abs(audio).max() < SILENCE_PEAK
 
 
-def _get_cache_path(text, speed, speaker_id, num_steps):
-    """Any change in these parameters gives a different file name."""
-    key = "|".join((
-        MODEL_NAME,
-        LANGUAGE,
-        text,
-        f"{speed:.2f}",
-        str(speaker_id),
-        str(num_steps),
-    ))
+def _get_phrase_path(event_name):
+    return CACHE_DIR / f"{event_name}.wav"
 
-    return CACHE_DIR / f"{hashlib.sha256(key.encode('utf-8')).hexdigest()[:16]}.wav"
+
+def _get_preview_path(text, speed, speaker_id, num_steps):
+    """One event can have many trial recordings, so the name has all settings."""
+    key = "|".join((MODEL_NAME, LANGUAGE, text))
+    text_code = hashlib.sha256(key.encode("utf-8")).hexdigest()[:8]
+
+    return PREVIEW_DIR / (
+        f"preview_voice{speaker_id}_speed{speed:.2f}"
+        f"_steps{num_steps}_{text_code}.wav"
+    )
 
 
 def _load_cached(path):
@@ -115,12 +121,28 @@ def _save_cached(path, audio, sample_rate):
         print(f"Failed to cache TTS audio: {exc}")
 
 
-def _get_audio(voice, text, speed, speaker_id, num_steps):
-    path = _get_cache_path(text, speed, speaker_id, num_steps)
+def _get_audio(voice, text, speed, speaker_id, num_steps, event_name=None):
+    """
+    Without an event name the recording is temporary.
+
+    The recording of an event is played as it is, so it must be removed
+    with remove_phrases() when the event settings change.
+    """
+    preview_path = _get_preview_path(text, speed, speaker_id, num_steps)
+    path = _get_phrase_path(event_name) if event_name else preview_path
+
     cached = _load_cached(path)
 
     if cached is not None:
         return cached
+
+    # Reuse the trial recording if these settings were just tried and saved
+    if event_name:
+        cached = _load_cached(preview_path)
+
+        if cached is not None:
+            _save_cached(path, *cached)
+            return cached
 
     audio, sample_rate = _generate(voice, text, speed, speaker_id, num_steps)
 
@@ -134,12 +156,30 @@ def _get_audio(voice, text, speed, speaker_id, num_steps):
     return audio, sample_rate
 
 
-def prepare_phrase(voice, text, speed, speaker_id, num_steps):
+def prepare_phrase(voice, event_name, text, speed, speaker_id, num_steps):
     """Generate the phrase if it isn't cached yet, so speak() plays it at once."""
     text = text.strip()
 
     if text:
-        _get_audio(voice, text, speed, speaker_id, num_steps)
+        _get_audio(voice, text, speed, speaker_id, num_steps, event_name)
+
+
+def _remove_files(paths):
+    for path in paths:
+        try:
+            path.unlink()
+        except OSError as exc:
+            print(f"Failed to remove {path}: {exc}")
+
+
+def remove_phrases(event_names):
+    """Remove outdated recordings, so they are generated again."""
+    paths = map(_get_phrase_path, event_names)
+    _remove_files([path for path in paths if path.is_file()])
+
+
+def clear_previews():
+    _remove_files(PREVIEW_DIR.glob("*.wav"))
 
 
 def speak(
@@ -149,10 +189,12 @@ def speak(
     volume: float = 1.0,
     speaker_id: int = SPEAKER_ID,
     num_steps: int = NUM_STEPS,
+    event_name: str | None = None,
 ):
     """
     Convert text to speech and play it.
     Generated audio is cached on disk, so repeated phrases play at once.
+    Without an event name it is kept only until the next app launch.
     """
     text = text.strip()
 
@@ -165,7 +207,14 @@ def speak(
     if volume < 0:
         raise ValueError("volume cannot be negative")
 
-    audio, sample_rate = _get_audio(voice, text, speed, speaker_id, num_steps)
+    audio, sample_rate = _get_audio(
+        voice,
+        text,
+        speed,
+        speaker_id,
+        num_steps,
+        event_name,
+    )
     audio = np.clip(audio * volume, -1.0, 1.0)
 
     sd.play(audio, samplerate=sample_rate)

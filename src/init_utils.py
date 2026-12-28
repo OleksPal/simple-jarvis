@@ -17,7 +17,12 @@ import torch
 from src.voice_recording import record_audio, wait_for_wake_word
 from src.voice_recognition import transcribe, create_speech_recognition_model
 from src.utils import cleanup_memory
-from src.tts import load_voice, prepare_phrase, speak
+from src.tts import (
+    clear_previews,
+    load_voice,
+    prepare_phrase,
+    speak,
+)
 
 from src.command_manager import execute_command, get_phrases
 from src.command_resolver import encode_options, get_command
@@ -126,23 +131,25 @@ def setup_speech_recognition(model_size, use_cuda):
 
 def setup_tts():
     voice = load_voice()
+    clear_previews()
 
     logger.info("Голос для озвучення завантажено успішно.")
     
     return voice
 
 def setup_tts_phrases(voice, config, should_stop=None):
-    """Generate the phrases of all enabled events in advance."""
+    """Generate the missing phrases of all enabled events in advance."""
     if not config.tts_enabled:
         return
 
-    for event in config.tts_events.values():
+    for name, event in config.tts_events.items():
         if should_stop is not None and should_stop():
             return
 
         if event.enabled:
             prepare_phrase(
                 voice,
+                name,
                 event.phrase,
                 event.speed,
                 event.speaker_id,
@@ -165,6 +172,7 @@ def speak_event(voice, config, event_name):
         event.volume,
         event.speaker_id,
         event.num_steps,
+        event_name,
     )
 
 def setup_sentence_transformer():
