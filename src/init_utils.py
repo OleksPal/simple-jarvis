@@ -129,11 +129,14 @@ def setup_speech_recognition(model_size, use_cuda):
 
     return model
 
-def setup_tts():
-    voice = load_voice()
+def setup_tts(use_cuda: bool):
+    voice = load_voice(use_cuda)
     clear_previews()
 
-    logger.info("Голос для озвучення завантажено успішно.")
+    logger.info(
+        "Голос для озвучення завантажено успішно, пристрій = %s",
+        "cuda" if use_cuda else "cpu",
+    )
     
     return voice
 

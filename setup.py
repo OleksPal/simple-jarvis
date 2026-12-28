@@ -395,7 +395,7 @@ if not all((TTS_MODEL_DIR / name).is_file() for name in TTS_MODEL_FILES.values()
     finally:
         archive_path.unlink(missing_ok=True)
 
-voice = load_voice()
+voice = load_voice(is_cuda_gpu_enable())
 
 print(f"[{GREEN}OK{RESET}] Модель озвучення готова до використання: {TTS_MODEL_DIR}")
 print("Створення стандартних голосових фраз...")

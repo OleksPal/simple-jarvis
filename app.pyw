@@ -180,6 +180,7 @@ class App(ctk.CTk):
             "speech_model_size": None,
             "speech_device": None,
             "voice": None,
+            "tts_use_cuda": None,
             "resolver_model": None,
             "wakeword_model": None,
             "command_resolver_threshold": 0.8,
@@ -579,9 +580,16 @@ class App(ctk.CTk):
         if should_stop():
             return None
 
-        # TTS always runs on the CPU, so it is loaded only once.
-        if resources["voice"] is None:
-            new_voice = init_utils.setup_tts()
+        # TTS: reload only when the device changes.
+        if (
+            resources["voice"] is None
+            or resources["tts_use_cuda"] != config.use_cuda
+        ):
+            # Free the old voice before loading the new one.
+            resources["voice"] = None
+            init_utils.cleanup_memory()
+
+            new_voice = init_utils.setup_tts(config.use_cuda)
 
             if should_stop():
                 del new_voice
@@ -589,6 +597,7 @@ class App(ctk.CTk):
                 return None
 
             resources["voice"] = new_voice
+            resources["tts_use_cuda"] = config.use_cuda
 
         # The previous run could still be recording a phrase with the old
         # settings when they were changed, so remove these recordings again.

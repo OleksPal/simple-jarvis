@@ -36,7 +36,7 @@ NUM_STEPS = 8
 SILENCE_PEAK = 0.01
 
 
-def load_voice():
+def load_voice(use_cuda: bool = False):
     """Load the TTS model. Call once and keep the result in memory."""
     missing = [
         name
@@ -58,7 +58,7 @@ def load_voice():
             }),
             num_threads=4,
             debug=False,
-            provider="cpu",
+            provider="cuda" if use_cuda else "cpu",
         )
     )
 
