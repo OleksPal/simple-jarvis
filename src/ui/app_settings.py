@@ -5,56 +5,20 @@ from ctkfontawesome import icon_to_ctkimage
 from CTkMessagebox import CTkMessagebox
 
 from src.init_utils import load_setup
-from src.ui.fields import (
-    CheckboxField,
-    DropdownField,
-    SectionHeader,
-    SliderField,
+from src.ui.settings_sections import (
+    ActivationSection,
+    CommandProcessingSection,
+    GeneralSection,
+    MicrophoneSection,
+    SpeechRecognitionSection,
+    TTSSection,
 )
-from src.ui.microphone_selector import MicrophoneSelector
-from src.ui.tts_settings import TTSSettings
 
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 
 DEFAULT_CONFIG_PATH = Path("config/default.jarvis.config.json")
-
-common_icon = icon_to_ctkimage(
-    "gear",
-    fill="#FFFFFF",
-    scale_to_width=16
-)
-
-speech_detection_icon = icon_to_ctkimage(
-    "comment-dots",
-    fill="#FFFFFF",
-    scale_to_width=18
-)
-
-microphone_icon = icon_to_ctkimage(
-    "microphone",
-    fill="#FFFFFF",
-    scale_to_width=13
-)
-
-activation_icon = icon_to_ctkimage(
-    "play",
-    fill="#FFFFFF",
-    scale_to_width=13
-)
-
-tts_icon = icon_to_ctkimage(
-    "language",
-    fill="#FFFFFF",
-    scale_to_width=18
-)
-
-command_processing_icon = icon_to_ctkimage(
-    "gears",
-    fill="#FFFFFF",
-    scale_to_width=22
-)
 
 default_icon = icon_to_ctkimage(
     "history",
@@ -75,12 +39,6 @@ cancel_icon = icon_to_ctkimage(
 )
 
 class AppSettings(ctk.CTkFrame):
-    MODEL_SIZE_OPTIONS = {
-        "tiny": "Крихітна",
-        "base": "Базова",
-        "small": "Маленька",
-    }
-
     def __init__(
         self,
         master,
@@ -101,8 +59,7 @@ class AppSettings(ctk.CTkFrame):
         self.original_config = None
         self.current_config = None
 
-        self.fields = {}
-        self.microphone_selector = None
+        self.sections = []
 
         # Main scrollable content
         self.content_frame = ctk.CTkScrollableFrame(
@@ -201,8 +158,6 @@ class AppSettings(ctk.CTkFrame):
         for widget in self.content_frame.winfo_children():
             widget.destroy()
 
-        self.fields.clear()
-
         # Header
         ctk.CTkLabel(
             self.content_frame,
@@ -215,301 +170,39 @@ class AppSettings(ctk.CTkFrame):
             pady=(5, 0),
         )
 
-        # General
-        self._add_section("Загальні", common_icon)
+        parent = self.content_frame
+        config = self.current_config
+        on_change = self.update_save_button
 
-        self._add_field(
-            "startup",
-            CheckboxField(
-                self.content_frame,
-                label="Запускати Jarvis при старті системи",
+        self.sections = [
+            GeneralSection(parent, config, on_change),
+            SpeechRecognitionSection(parent, config, on_change),
+            MicrophoneSection(
+                parent,
+                config,
+                on_change,
+                get_input_endpoints=self.get_input_endpoints,
+                on_mic_level=self.on_mic_level,
             ),
-            anchor="w",
-            pady=7,
-        )
+            ActivationSection(parent, config, on_change),
+            TTSSection(parent, config, on_change),
+            CommandProcessingSection(parent, config, on_change),
+        ]
 
-        # Speech recognition
-        self._add_section("Розпізнавання мовлення", speech_detection_icon)
-
-        # Use CUDA
-        self._add_field(
-            "use_cuda",
-            CheckboxField(
-                self.content_frame,
-                label="Використовувати CUDA",
-                state="normal" if self.current_config.is_cuda_enable else "disabled",
-                help_text=(
-                    "Визначає, чи використовувати відеокарту NVIDIA для обробки аудіо "
-                    "замість процесора (CPU). Увімкнення може значно прискорити "
-                    "розпізнавання мовлення та обробку команд, але потребує сумісної "
-                    "відеокарти NVIDIA та додаткової відеопам'яті. Якщо вимкнено, "
-                    "обробка виконуватиметься на процесорі."
-                ),
-            ),
-            anchor="w",
-            pady=7,
-        )
-
-        # FasterWhisper model size
-        self._add_field(
-            "model_size",
-            DropdownField(
-                self.content_frame,
-                label="Розмір моделі розпізнавання мовлення",
-                options=self.MODEL_SIZE_OPTIONS,
-                help_text=(
-                    "Визначає розмір моделі, яка використовується для перетворення мовлення на текст. "
-                    "Більша модель зазвичай забезпечує точніше розпізнавання, але потребує більше "
-                    "оперативної пам'яті та обчислювальних ресурсів і працює повільніше. "
-                    "Менша модель працює швидше та споживає менше ресурсів, але може "
-                    "допускати більше помилок."
-                ),
-            ),
-        )
-
-        # Microphone
-        self._add_section("Мікрофон", microphone_icon)
-
-        self.microphone_selector = MicrophoneSelector(
-            self.content_frame,
-            microphone_id=self.current_config.microphone_id,
-            get_input_endpoints=self.get_input_endpoints,
-            on_change=self.update_save_button,
-            on_mic_level=self.on_mic_level,
-        )
-        self.microphone_selector.pack(
-            fill="x",
-            padx=25,
-            pady=10,
-        )
-
-        # VAD
-        self._add_field(
-            "vad_threshold",
-            SliderField(
-                self.content_frame,
-                label="Поріг виявлення мовлення",
-                minimum=0.1,
-                maximum=1.0,
-                steps=99,
-                suffix="%",
-                help_text=(
-                    "Визначає чутливість системи до голосу. Нижче значення допомагає краще виявляти "
-                    "тихе мовлення, але може спричиняти реакцію на фонові шуми. Вище значення зменшує "
-                    "вплив шумів, але може призвести до втрати тихих слів або початку фрази. "
-                    "Не впливає безпосередньо на швидкість обробки аудіо."
-                ),
-            ),
-        )
-
-        # Pre speech duration
-        self._add_field(
-            "pre_speech_duration",
-            SliderField(
-                self.content_frame,
-                label="Час запису перед початком мовлення",
-                minimum=1.0,
-                maximum=5.0,
-                steps=16,
-                suffix="с",
-                help_text=(
-                    "Зберігає аудіо перед виявленням мовлення, щоб не обрізати початок фрази."
-                    "На початку розмови голос може бути тихішим, тому система не завжди одразу "
-                    "його розпізнає. Рекомендується залишити невелике значення, щоб зберегти "
-                    "перші звуки. Менше значення може трохи прискорити подальше розпізнавання, "
-                    "але є ризик обрізання перших звуків."
-                ),
-            ),
-        )
-
-        # Silence duration
-        self._add_field(
-            "silence_duration",
-            SliderField(
-                self.content_frame,
-                label="Час очікування після мовлення",
-                minimum=1.0,
-                maximum=15.0,
-                steps=56,
-                suffix="с",
-                help_text=(
-                    "Визначає, скільки секунд система чекатиме після завершення мовлення, "
-                    "перш ніж завершити запис і почати розпізнавання. Менше значення "
-                    "прискорює розпізнавання, але може обрізати фрази під час пауз. "
-                    "Більше значення дозволяє робити довші паузи, але збільшує час обробки."
-                ),
-            ),
-        )
-
-        # Wakeword
-        self._add_section("Активація", activation_icon)
-
-        self._add_field(
-            "wakeword_threshold",
-            SliderField(
-                self.content_frame,
-                label="Поріг розпізнавання ключового слова",
-                minimum=0.1,
-                maximum=1.0,
-                steps=99,
-                suffix="%",
-                help_text=(
-                    "Визначає чутливість розпізнавання ключового слова для активації асистента. "
-                    "Нижче значення полегшує виявлення ключового слова, але може спричиняти "
-                    "випадкову активацію. Вище значення зменшує кількість хибних спрацьовувань, "
-                    "але вимагає чіткішої вимови ключового слова."
-                ),
-            ),
-        )
-
-        # Сommand start timeout
-        self._add_field(
-            "command_start_timeout",
-            SliderField(
-                self.content_frame,
-                label="Час очікування початку команди після активації",
-                minimum=1.0,
-                maximum=60.0,
-                steps=236,
-                suffix="с",
-                help_text=(
-                    "Визначає, скільки секунд Jarvis чекатиме на початок голосової команди після "
-                    "активації. Якщо за цей час мовлення не буде виявлено, Jarvis припинить "
-                    "прослуховування та повернеться до очікування ключової фрази."
-                ),
-            ),
-        )
-
-        # Follow up timeout
-        self._add_field(
-            "follow_up_timeout",
-            SliderField(
-                self.content_frame,
-                label="Час очікування наступної команди",
-                minimum=1.0,
-                maximum=60.0,
-                steps=236,
-                suffix="с",
-                help_text=(
-                    "Визначає, скільки секунд Jarvis залишатиметься в режимі прослуховування після "
-                    "виконання команди. Протягом цього часу можна давати наступні команди без "
-                    "повторення ключової фрази. Після завершення часу Jarvis повернеться до "
-                    "очікування ключової фрази. Таймер поновлюється після кожної обробленої команди."
-                ),
-            ),
-        )
-
-        # TTS
-        self._add_section("Синтез мовлення (TTS)", tts_icon)
-
-        tts_settings = TTSSettings(self.content_frame)
-        tts_settings.pack(
-            fill="x",
-            expand=False,
-            padx=20,
-            pady=10
-        )
-
-        # TTS/Speed
-        self._add_field(
-            "tts_speed",
-            SliderField(
-                self.content_frame,
-                label="Швидкість відтворення",
-                minimum=0.1,
-                maximum=3.0,
-                steps=58,
-                suffix="х",
-                help_text=(
-                    "Визначає швидкість відтворення голосу асистента. "
-                    "Нижче значення робить мовлення повільнішим і чіткішим, вище — швидшим. "
-                    "Збільште швидкість, щоб скоротити час озвучення відповідей."
-                ),
-            ),
-        )
-
-        # TTS/Volume
-        self._add_field(
-            "tts_volume",
-            SliderField(
-                self.content_frame,
-                label="Гучність",
-                minimum=0.0,
-                maximum=3.0,
-                steps=60,
-                suffix="x",
-                help_text=(
-                    "Регулює гучність голосу асистента під час озвучення відповідей. "
-                    "Збільште значення, щоб зробити голос гучнішим, або зменште, щоб зробити "
-                    "його тихішим."
-                ),
-            ),
-        )
-
-        # Command resolver
-        self._add_section("Обробка команд", command_processing_icon)
-
-        # Threshold
-        self._add_field(
-            "command_resolver_threshold",
-            SliderField(
-                self.content_frame,
-                label="Поріг розпізнавання голосової команди",
-                minimum=0.1,
-                maximum=1.0,
-                steps=99,
-                suffix="%",
-                help_text=(
-                    "Визначає, наскільки точно голосова команда повинна відповідати одній "
-                    "із доступних команд, щоб асистент її виконав. Нижче значення дозволяє "
-                    "розпізнавати більш приблизні формулювання, але збільшує ризик виконання "
-                    "неправильної команди. Вище значення вимагає точнішого формулювання, "
-                    "але може призвести до того, що система не розпізнає команду."
-                ),
-            ),
-        )
+        for section in self.sections:
+            section.pack(fill="x")
 
         self.update_save_button()
-
-    # --------------------------------------------------
-    # UI helpers
-    # --------------------------------------------------
-
-    def _add_section(self, title, icon=None):
-        SectionHeader(
-            self.content_frame,
-            title,
-            icon,
-        ).pack(
-            fill="x",
-            padx=20,
-            pady=(20, 10),
-        )
-
-    def _add_field(self, key, field, **pack_options):
-        """Place the field and bind it to the config attribute named key."""
-        field.set(getattr(self.current_config, key))
-        field.on_change = self.update_save_button
-
-        field.pack(**{
-            "fill": "x",
-            "padx": 25,
-            "pady": (5, 0),
-            **pack_options,
-        })
-
-        self.fields[key] = field
 
     # --------------------------------------------------
     # Value handling
     # --------------------------------------------------
 
     def _collect_config(self):
-        values = {
-            key: field.get()
-            for key, field in self.fields.items()
-        }
-        values.update(self.microphone_selector.get_values())
+        values = {}
+
+        for section in self.sections:
+            values.update(section.get_values())
 
         return replace(deepcopy(self.current_config), **values)
 
@@ -536,8 +229,7 @@ class AppSettings(ctk.CTkFrame):
     # --------------------------------------------------
 
     def validate_fields(self):
-        # The other fields can only hold valid values
-        return self.microphone_selector.is_valid()
+        return all(section.is_valid() for section in self.sections)
 
     def update_save_button(self):
         can_save = (

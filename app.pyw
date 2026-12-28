@@ -176,7 +176,6 @@ class App(ctk.CTk):
             "speech_model_size": None,
             "speech_device": None,
             "voice": None,
-            "tts_device": None,
             "resolver_model": None,
             "wakeword_model": None,
             "command_resolver_threshold": 0.8,
@@ -575,22 +574,9 @@ class App(ctk.CTk):
         if should_stop():
             return None
 
-        # TTS: reload only when device changes.
-        if (
-            resources["voice"] is None
-            or resources["tts_device"] != config.use_cuda
-        ):
-            old_voice = resources["voice"]
-            resources["voice"] = None
-            resources["tts_device"] = None
-
-            del old_voice
-            init_utils.cleanup_memory()
-
-            if should_stop():
-                return None
-
-            new_voice = init_utils.setup_tts(config.use_cuda)
+        # TTS always runs on the CPU, so it is loaded only once.
+        if resources["voice"] is None:
+            new_voice = init_utils.setup_tts()
 
             if should_stop():
                 del new_voice
@@ -598,7 +584,13 @@ class App(ctk.CTk):
                 return None
 
             resources["voice"] = new_voice
-            resources["tts_device"] = config.use_cuda
+
+        # Only phrases missing from the cache are generated.
+        init_utils.setup_tts_phrases(
+            resources["voice"],
+            config.tts_speed,
+            should_stop,
+        )
 
         resources["tts_speed"] = config.tts_speed
         resources["tts_volume"] = config.tts_volume
@@ -735,6 +727,9 @@ class App(ctk.CTk):
             # Whisper model configuration
             old.model_size != new.model_size,
             old.use_cuda != new.use_cuda,
+
+            # Voice phrases are generated for a specific speed
+            old.tts_speed != new.tts_speed,
         ))
 
     @staticmethod

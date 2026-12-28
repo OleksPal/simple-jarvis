@@ -7,7 +7,6 @@ warnings.filterwarnings(
     message=".*torch.jit.load.*"
 )
 
-from piper import PiperVoice
 from faster_whisper import WhisperModel
 from silero_vad import load_silero_vad
 from sentence_transformers import SentenceTransformer
@@ -17,7 +16,7 @@ import torch
 from src.voice_recording import record_audio, wait_for_wake_word
 from src.voice_recognition import transcribe, create_speech_recognition_model
 from src.utils import cleanup_memory
-from src.tts import speak
+from src.tts import load_voice, prepare_phrases, speak
 
 from src.command_manager import execute_command, get_phrases
 from src.command_resolver import encode_options, get_command
@@ -27,6 +26,17 @@ from src.speech_config import SpeechConfig
 from src.config_store import ConfigStore
 
 logger = get_logger(__name__)
+
+PHRASE_LISTENING = "Слухаю"
+PHRASE_NOT_RECOGNIZED = "Не зрозумів, повторіть ще раз"
+PHRASE_EXECUTING = "Виконую"
+
+# Generated in advance when the assistant starts
+TTS_PHRASES = (
+    PHRASE_LISTENING,
+    PHRASE_NOT_RECOGNIZED,
+    PHRASE_EXECUTING,
+)
 
 import json
 
@@ -65,7 +75,7 @@ def load_setup(config_path):
         follow_up_timeout=wakeword.get("follow_up_timeout", 15.0), 
 
         # TTS
-        tts_speed=tts.get("speed", 1.5),
+        tts_speed=tts.get("speed", 1.0),
         tts_volume=tts.get("volume", 1.0),
 
         # Command resolver
@@ -110,12 +120,18 @@ def setup_speech_recognition(model_size, use_cuda):
 
     return model
 
-def setup_tts(use_cuda: bool):
-    voice = PiperVoice.load("resources/tts/uk_UA-mykyta-high.onnx", use_cuda=use_cuda)
+def setup_tts():
+    voice = load_voice()
 
     logger.info("Голос для озвучення завантажено успішно.")
     
     return voice
+
+def setup_tts_phrases(voice, speed, should_stop=None):
+    prepare_phrases(voice, TTS_PHRASES, speed, should_stop)
+
+    if should_stop is None or not should_stop():
+        logger.info("Голосові фрази підготовлено.")
 
 def setup_sentence_transformer():
     MODEL_PATH = "resources/semantic_model"
@@ -205,7 +221,7 @@ def start_loop(
         set_status("Говорю")
 
         config = config_store.get()
-        speak(voice, "Слухаю", config.tts_speed, config.tts_volume)
+        speak(voice, PHRASE_LISTENING, config.tts_speed, config.tts_volume)
 
         if stop_event is not None and stop_event.is_set():
             break
@@ -286,13 +302,13 @@ def start_loop(
                 set_status("Говорю")
 
                 config = config_store.get()
-                speak(voice, "Не зрозумів, повторіть ще раз", config.tts_speed, config.tts_volume)
+                speak(voice, PHRASE_NOT_RECOGNIZED, config.tts_speed, config.tts_volume)
             else:
                 logger.info(f"Виконую: {command_name}")
                 set_status("Говорю")
 
                 config = config_store.get()
-                speak(voice, "Виконую", config.tts_speed, config.tts_volume)
+                speak(voice, PHRASE_EXECUTING, config.tts_speed, config.tts_volume)
 
                 if stop_event is not None and stop_event.is_set():
                     break

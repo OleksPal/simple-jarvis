@@ -24,7 +24,7 @@ class SpeechConfig:
     follow_up_timeout: float = 15.0
 
     # TTS
-    tts_speed: float = 1.5
+    tts_speed: float = 1.0
     tts_volume: float = 1.0
 
     # Command resolver

@@ -1,5 +1,3 @@
-import sys
-import subprocess
 from src.utils import is_cuda_gpu_enable, create_shortcut, RED, GREEN, YELLOW, RESET
 
 import os
@@ -17,17 +15,24 @@ logging.disable(logging.CRITICAL)
 
 import time
 import json
+import shutil
+import tarfile
 import urllib.request
 from pathlib import Path
 
 import torch
 import urllib.request
 
-from piper import PiperVoice
 from sentence_transformers import SentenceTransformer
 
 from src.check_microphone import get_input_endpoints, record_from_endpoints
-from src.tts import speak
+from src.tts import (
+    MODEL_DIR as TTS_MODEL_DIR,
+    MODEL_FILES as TTS_MODEL_FILES,
+    MODEL_NAME as TTS_MODEL_NAME,
+    load_voice,
+    speak,
+)
 from src.voice_recognition import create_speech_recognition_model, find_best_microphone
 
 print("Розпочато налаштування Jarvis...")
@@ -215,7 +220,7 @@ data = {
             "follow_up_timeout": 15.0
         },
         "tts": {
-            "speed": 1.5,
+            "speed": 1.0,
             "volume": 1
         },
         "command_resolver": {
@@ -354,23 +359,38 @@ print(f"[{GREEN}OK{RESET}] Завантажено фразу пробуджен�
 # Download TTS voice
 # ---------------------------------------------------------------------------
 
-subprocess.run(
-    [
-        sys.executable,
-        "-m",
-        "piper.download_voices",
-        "uk_UA-mykyta-high",
-        "--data-dir",
-        "resources/tts",
-    ], 
-    stdout=subprocess.DEVNULL,
-    stderr=subprocess.DEVNULL,
-    check=True
+TTS_ARCHIVE_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
+    f"tts-models/{TTS_MODEL_NAME}.tar.bz2"
 )
 
-voice = PiperVoice.load("resources/tts/uk_UA-mykyta-high.onnx", use_cuda=is_cuda_gpu_enable())
+TTS_MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
-print(f"[{GREEN}OK{RESET}] Завантажено голос uk_UA-mykyta-high: tts/uk_UA-mykyta-high.onnx")
+if not all((TTS_MODEL_DIR / name).is_file() for name in TTS_MODEL_FILES.values()):
+    print("Завантаження моделі озвучення...")
+
+    archive_path = TTS_MODEL_DIR / "model.tar.bz2"
+
+    try:
+        urllib.request.urlretrieve(TTS_ARCHIVE_URL, archive_path)
+
+        # Extract only the files used by the app, without the archive folder
+        with tarfile.open(archive_path, "r:bz2") as archive:
+            for name in TTS_MODEL_FILES.values():
+                source = archive.extractfile(f"{TTS_MODEL_NAME}/{name}")
+                temp_path = TTS_MODEL_DIR / f"{name}.part"
+
+                with source, open(temp_path, "wb") as target:
+                    shutil.copyfileobj(source, target)
+
+                # Rename only complete files, so an interrupted setup can be rerun
+                temp_path.replace(TTS_MODEL_DIR / name)
+    finally:
+        archive_path.unlink(missing_ok=True)
+
+voice = load_voice()
+
+print(f"[{GREEN}OK{RESET}] Модель озвучення готова до використання: {TTS_MODEL_DIR}")
 print(f"[{GREEN}OK{RESET}] Відтворюється голос!")
 speak(voice, "Тест голосу")
 

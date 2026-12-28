@@ -1,19 +1,158 @@
-import io
-import wave
+import hashlib
+from pathlib import Path
 
 import numpy as np
-from piper import SynthesisConfig
+import sherpa_onnx
 import sounddevice as sd
+import soundfile as sf
 
-# Load once when your application starts.
-# The model itself stays in memory.
-# voice = PiperVoice.load("uk_UA-mykyta-high.onnx")
+MODEL_NAME = "sherpa-onnx-supertonic-3-tts-int8-2026-05-11"
+MODEL_DIR = Path("resources/tts/supertonic")
+CACHE_DIR = Path("resources/tts/cache")
 
-def speak(voice, text: str, speed: float = 1.5, volume: float = 1.0):
+# Model option -> file name
+MODEL_FILES = {
+    "duration_predictor": "duration_predictor.int8.onnx",
+    "text_encoder": "text_encoder.int8.onnx",
+    "vector_estimator": "vector_estimator.int8.onnx",
+    "vocoder": "vocoder.int8.onnx",
+    "tts_json": "tts.json",
+    "unicode_indexer": "unicode_indexer.bin",
+    "voice_style": "voice.bin",
+}
+
+LANGUAGE = "uk"
+SPEAKER_ID = 7
+
+# More steps improve the quality but make synthesis slower
+NUM_STEPS = 8
+
+# Generated audio with a lower peak is treated as silence
+SILENCE_PEAK = 0.01
+
+
+def load_voice():
+    """Load the TTS model. Call once and keep the result in memory."""
+    missing = [
+        name
+        for name in MODEL_FILES.values()
+        if not (MODEL_DIR / name).is_file()
+    ]
+
+    if missing:
+        raise FileNotFoundError(
+            f"TTS model files not found in {MODEL_DIR}: {', '.join(missing)}. "
+            "Run setup.py to download them."
+        )
+
+    config = sherpa_onnx.OfflineTtsConfig(
+        model=sherpa_onnx.OfflineTtsModelConfig(
+            supertonic=sherpa_onnx.OfflineTtsSupertonicModelConfig(**{
+                option: str(MODEL_DIR / name)
+                for option, name in MODEL_FILES.items()
+            }),
+            num_threads=4,
+            debug=False,
+            provider="cpu",
+        )
+    )
+
+    return sherpa_onnx.OfflineTts(config)
+
+
+def _generate(voice, text, speed, speaker_id, num_steps):
+    config = sherpa_onnx.GenerationConfig()
+    config.sid = speaker_id
+    config.num_steps = num_steps
+    config.speed = speed
+    config.extra["lang"] = LANGUAGE
+
+    generated = voice.generate(text, config)
+    audio = np.asarray(generated.samples, dtype=np.float32)
+
+    return audio, generated.sample_rate
+
+
+def _is_silent(audio):
+    return audio.size == 0 or np.abs(audio).max() < SILENCE_PEAK
+
+
+def _get_cache_path(text, speed, speaker_id, num_steps):
+    """Any change in these parameters gives a different file name."""
+    key = "|".join((
+        MODEL_NAME,
+        LANGUAGE,
+        text,
+        f"{speed:.2f}",
+        str(speaker_id),
+        str(num_steps),
+    ))
+
+    return CACHE_DIR / f"{hashlib.sha256(key.encode('utf-8')).hexdigest()[:16]}.wav"
+
+
+def _load_cached(path):
+    if not path.is_file():
+        return None
+
+    try:
+        return sf.read(path, dtype="float32")
+    except sf.SoundFileError:
+        # Damaged file: generate the phrase again
+        return None
+
+
+def _save_cached(path, audio, sample_rate):
+    temp_path = path.with_suffix(".part")
+
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(temp_path, audio, sample_rate, format="WAV", subtype="PCM_16")
+        temp_path.replace(path)
+    except (OSError, sf.SoundFileError) as exc:
+        # The phrase can still be played without the cache
+        print(f"Failed to cache TTS audio: {exc}")
+
+
+def _get_audio(voice, text, speed, speaker_id, num_steps):
+    path = _get_cache_path(text, speed, speaker_id, num_steps)
+    cached = _load_cached(path)
+
+    if cached is not None:
+        return cached
+
+    audio, sample_rate = _generate(voice, text, speed, speaker_id, num_steps)
+
+    # The model can return silence for short phrases at a high speed
+    if speed > 1.0 and _is_silent(audio):
+        audio, sample_rate = _generate(voice, text, 1.0, speaker_id, num_steps)
+
+    if not _is_silent(audio):
+        _save_cached(path, audio, sample_rate)
+
+    return audio, sample_rate
+
+
+def prepare_phrases(voice, phrases, speed, should_stop=None):
+    """Generate the phrases missing from the cache, so speak() plays them at once."""
+    for phrase in phrases:
+        if should_stop is not None and should_stop():
+            return
+
+        _get_audio(voice, phrase.strip(), speed, SPEAKER_ID, NUM_STEPS)
+
+
+def speak(
+    voice,
+    text: str,
+    speed: float = 1.0,
+    volume: float = 1.0,
+    speaker_id: int = SPEAKER_ID,
+    num_steps: int = NUM_STEPS,
+):
     """
-    Convert text to speech using Piper and play it.
-    Adjust speed without changing pitch.
-    No audio files are created.
+    Convert text to speech and play it.
+    Generated audio is cached on disk, so repeated phrases play at once.
     """
     text = text.strip()
 
@@ -26,42 +165,8 @@ def speak(voice, text: str, speed: float = 1.5, volume: float = 1.0):
     if volume < 0:
         raise ValueError("volume cannot be negative")
 
-    # Generate WAV entirely in memory
-    wav_buffer = io.BytesIO()
-
-    syn_config = SynthesisConfig(
-        length_scale=1.0 / speed,
-        volume=volume,
-    )
-
-    with wave.open(wav_buffer, "wb") as wav_file:
-        voice.synthesize_wav(
-            text,
-            wav_file,
-            syn_config=syn_config,
-        )
-
-    wav_buffer.seek(0)
-
-    # Read WAV
-    with wave.open(wav_buffer, "rb") as wav_file:
-        sample_rate = wav_file.getframerate()
-        channels = wav_file.getnchannels()
-        sample_width = wav_file.getsampwidth()
-        audio_data = wav_file.readframes(wav_file.getnframes())
-
-    if sample_width != 2:
-        raise ValueError(f"Unsupported sample width: {sample_width}")
-
-    audio = np.frombuffer(audio_data, dtype=np.int16)
-    audio = audio.astype(np.float32) / 32768.0
-
-    if channels > 1:
-        audio = audio.reshape(-1, channels)
-
-    # Adjust volume
+    audio, sample_rate = _get_audio(voice, text, speed, speaker_id, num_steps)
     audio = np.clip(audio * volume, -1.0, 1.0)
 
-    # Keep the original sample rate
     sd.play(audio, samplerate=sample_rate)
     sd.wait()
