@@ -63,6 +63,8 @@ class OverlayToolbar(ctk.CTkToplevel):
     ):
         super().__init__(master)
 
+        self.withdraw()
+
         self.on_microphone = on_microphone
         self.on_manual_command = on_manual_command
         self.mic_enabled = True

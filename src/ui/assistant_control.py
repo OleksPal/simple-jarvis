@@ -60,7 +60,6 @@ class AssistantControl(ctk.CTkFrame):
             on_microphone=self._toggle,
             on_manual_command=self.on_manual_command_callback,
         )
-        self.overlay_toolbar.withdraw()
 
         self.grid_columnconfigure(0, weight=1)
         self.grid_columnconfigure(1, weight=0)
