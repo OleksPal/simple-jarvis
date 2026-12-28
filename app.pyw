@@ -13,6 +13,7 @@ from src.ui.app_settings import AppSettings
 from src.check_microphone import get_input_endpoints
 from src.command_manager import load_commands, load_enabled_commands, save_commands, get_phrases
 from src.logger import setup_logger
+from dataclasses import asdict
 from src.config_store import ConfigStore
 from src.ui.log_console import LogConsole
 from src.ui.assistant_control import AssistantControl
@@ -161,6 +162,7 @@ class App(ctk.CTk):
 
         # Assistant state
         self.assistant_thread = None
+        self.launch_announced = False
         self.assistant_running = False
         self.restart_requested = False
 
@@ -588,7 +590,7 @@ class App(ctk.CTk):
         # Only phrases missing from the cache are generated.
         init_utils.setup_tts_phrases(
             resources["voice"],
-            config.tts_speed,
+            config,
             should_stop,
         )
 
@@ -645,6 +647,11 @@ class App(ctk.CTk):
             if stop_event.is_set():
                 return
 
+            # Announce only the app launch, not every assistant restart.
+            if not self.launch_announced:
+                self.launch_announced = True
+                init_utils.speak_event(resources["voice"], config, "standby")
+
             self.assistant_events.put(("status", "Слухаю"))
 
             init_utils.start_loop(
@@ -666,6 +673,7 @@ class App(ctk.CTk):
         except Exception:
             failed = True
             logger.exception("Assistant failed")
+            self._speak_error()
 
         finally:
             self.assistant_running = False
@@ -675,6 +683,18 @@ class App(ctk.CTk):
                 "Помилка" if failed else "Зупинено",
             ))
 
+
+    def _speak_error(self):
+        voice = self.assistant_resources["voice"]
+
+        # The failure may have happened before the voice was loaded.
+        if voice is None:
+            return
+
+        try:
+            init_utils.speak_event(voice, self.config, "error")
+        except Exception:
+            logger.exception("Failed to speak the error phrase")
 
     def stop_assistant(self):
         if self.assistant_thread and self.assistant_thread.is_alive():
@@ -818,6 +838,11 @@ class App(ctk.CTk):
                 "tts": {
                     "speed": config.tts_speed,
                     "volume": config.tts_volume,
+                    "enabled": config.tts_enabled,
+                    "events": {
+                        name: asdict(event)
+                        for name, event in config.tts_events.items()
+                    },
                 },
                 "command_resolver": {
                     "threshold": config.command_resolver_threshold,
@@ -835,7 +860,7 @@ class App(ctk.CTk):
         import json
 
         with open(CONFIG_PATH, "w", encoding="utf-8") as file:
-            json.dump(data, file, indent=4)
+            json.dump(data, file, ensure_ascii=False, indent=4)
 
         new_config = init_utils.load_setup(CONFIG_PATH)
 

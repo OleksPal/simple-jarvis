@@ -133,13 +133,12 @@ def _get_audio(voice, text, speed, speaker_id, num_steps):
     return audio, sample_rate
 
 
-def prepare_phrases(voice, phrases, speed, should_stop=None):
-    """Generate the phrases missing from the cache, so speak() plays them at once."""
-    for phrase in phrases:
-        if should_stop is not None and should_stop():
-            return
+def prepare_phrase(voice, text, speed, speaker_id, num_steps):
+    """Generate the phrase if it isn't cached yet, so speak() plays it at once."""
+    text = text.strip()
 
-        _get_audio(voice, phrase.strip(), speed, SPEAKER_ID, NUM_STEPS)
+    if text:
+        _get_audio(voice, text, speed, speaker_id, num_steps)
 
 
 def speak(

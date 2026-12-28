@@ -17,6 +17,7 @@ import time
 import json
 import shutil
 import tarfile
+from dataclasses import asdict
 import urllib.request
 from pathlib import Path
 
@@ -26,6 +27,7 @@ import urllib.request
 from sentence_transformers import SentenceTransformer
 
 from src.check_microphone import get_input_endpoints, record_from_endpoints
+from src.speech_config import default_tts_events
 from src.tts import (
     MODEL_DIR as TTS_MODEL_DIR,
     MODEL_FILES as TTS_MODEL_FILES,
@@ -221,7 +223,12 @@ data = {
         },
         "tts": {
             "speed": 1.0,
-            "volume": 1
+            "volume": 1,
+            "enabled": True,
+            "events": {
+                name: asdict(event)
+                for name, event in default_tts_events().items()
+            }
         },
         "command_resolver": {
             "threshold": 0.8

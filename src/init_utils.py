@@ -1,5 +1,6 @@
 import warnings
 import json
+from dataclasses import asdict
 from pathlib import Path
 import time
 warnings.filterwarnings(
@@ -16,29 +17,32 @@ import torch
 from src.voice_recording import record_audio, wait_for_wake_word
 from src.voice_recognition import transcribe, create_speech_recognition_model
 from src.utils import cleanup_memory
-from src.tts import load_voice, prepare_phrases, speak
+from src.tts import load_voice, prepare_phrase, speak
 
 from src.command_manager import execute_command, get_phrases
 from src.command_resolver import encode_options, get_command
 
 from src.logger import get_logger
-from src.speech_config import SpeechConfig
+from src.speech_config import SpeechConfig, TTSEventConfig, default_tts_events
 from src.config_store import ConfigStore
 
 logger = get_logger(__name__)
 
-PHRASE_LISTENING = "Слухаю"
-PHRASE_NOT_RECOGNIZED = "Не зрозумів, повторіть ще раз"
-PHRASE_EXECUTING = "Виконую"
-
-# Generated in advance when the assistant starts
-TTS_PHRASES = (
-    PHRASE_LISTENING,
-    PHRASE_NOT_RECOGNIZED,
-    PHRASE_EXECUTING,
-)
-
 import json
+
+def load_tts_events(saved_events):
+    """Read the known events, using defaults for anything missing in the file."""
+    events = {}
+
+    for name, default in default_tts_events().items():
+        saved = saved_events.get(name, {})
+
+        events[name] = TTSEventConfig(**{
+            key: saved.get(key, value)
+            for key, value in asdict(default).items()
+        })
+
+    return events
 
 def load_setup(config_path):
     with open(config_path, "r", encoding="utf-8") as file:
@@ -77,6 +81,8 @@ def load_setup(config_path):
         # TTS
         tts_speed=tts.get("speed", 1.0),
         tts_volume=tts.get("volume", 1.0),
+        tts_enabled=tts.get("enabled", True),
+        tts_events=load_tts_events(tts.get("events", {})),
 
         # Command resolver
         command_resolver_threshold=command_resolver.get("threshold", 0.8)
@@ -127,11 +133,42 @@ def setup_tts():
     
     return voice
 
-def setup_tts_phrases(voice, speed, should_stop=None):
-    prepare_phrases(voice, TTS_PHRASES, speed, should_stop)
+def setup_tts_phrases(voice, config, should_stop=None):
+    """Generate the phrases of all enabled events in advance."""
+    if not config.tts_enabled:
+        return
 
-    if should_stop is None or not should_stop():
-        logger.info("Голосові фрази підготовлено.")
+    for event in config.tts_events.values():
+        if should_stop is not None and should_stop():
+            return
+
+        if event.enabled:
+            prepare_phrase(
+                voice,
+                event.phrase,
+                config.tts_speed,
+                event.speaker_id,
+                event.num_steps,
+            )
+
+    logger.info("Голосові фрази підготовлено.")
+
+def speak_event(voice, config, event_name):
+    """Say the phrase of the event, unless it is turned off."""
+    event = config.tts_events[event_name]
+
+    if not config.tts_enabled or not event.enabled:
+        return
+
+    # The common speed and volume are used until the per-event ones replace them
+    speak(
+        voice,
+        event.phrase,
+        config.tts_speed,
+        config.tts_volume,
+        event.speaker_id,
+        event.num_steps,
+    )
 
 def setup_sentence_transformer():
     MODEL_PATH = "resources/semantic_model"
@@ -221,7 +258,7 @@ def start_loop(
         set_status("Говорю")
 
         config = config_store.get()
-        speak(voice, PHRASE_LISTENING, config.tts_speed, config.tts_volume)
+        speak_event(voice, config, "activation")
 
         if stop_event is not None and stop_event.is_set():
             break
@@ -302,21 +339,30 @@ def start_loop(
                 set_status("Говорю")
 
                 config = config_store.get()
-                speak(voice, PHRASE_NOT_RECOGNIZED, config.tts_speed, config.tts_volume)
+                speak_event(voice, config, "command_not_recognized")
             else:
                 logger.info(f"Виконую: {command_name}")
                 set_status("Говорю")
 
                 config = config_store.get()
-                speak(voice, PHRASE_EXECUTING, config.tts_speed, config.tts_volume)
+                speak_event(voice, config, "command_executed")
 
                 if stop_event is not None and stop_event.is_set():
                     break
 
-                execute_command(commands[command_name])
+                # A failed command must not stop the assistant
+                try:
+                    execute_command(commands[command_name])
+                except Exception:
+                    logger.exception("Не вдалося виконати команду: %s", command_name)
+                    speak_event(voice, config, "error")
 
             cleanup_memory()
             follow_up_deadline = time.monotonic() + config.follow_up_timeout
 
         if command_mode_callback:
             command_mode_callback(False)
+
+        if stop_event is None or not stop_event.is_set():
+            set_status("Говорю")
+            speak_event(voice, config_store.get(), "standby")
