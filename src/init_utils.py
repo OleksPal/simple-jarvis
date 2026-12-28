@@ -79,8 +79,6 @@ def load_setup(config_path):
         follow_up_timeout=wakeword.get("follow_up_timeout", 15.0), 
 
         # TTS
-        tts_speed=tts.get("speed", 1.0),
-        tts_volume=tts.get("volume", 1.0),
         tts_enabled=tts.get("enabled", True),
         tts_events=load_tts_events(tts.get("events", {})),
 
@@ -146,7 +144,7 @@ def setup_tts_phrases(voice, config, should_stop=None):
             prepare_phrase(
                 voice,
                 event.phrase,
-                config.tts_speed,
+                event.speed,
                 event.speaker_id,
                 event.num_steps,
             )
@@ -160,12 +158,11 @@ def speak_event(voice, config, event_name):
     if not config.tts_enabled or not event.enabled:
         return
 
-    # The common speed and volume are used until the per-event ones replace them
     speak(
         voice,
         event.phrase,
-        config.tts_speed,
-        config.tts_volume,
+        event.speed,
+        event.volume,
         event.speaker_id,
         event.num_steps,
     )

@@ -48,8 +48,6 @@ class SpeechConfig:
     follow_up_timeout: float = 15.0
 
     # TTS
-    tts_speed: float = 1.0
-    tts_volume: float = 1.0
     tts_enabled: bool = True
     tts_events: dict[str, TTSEventConfig] = field(default_factory=default_tts_events)
 

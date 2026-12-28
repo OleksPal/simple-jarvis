@@ -9,6 +9,7 @@ import customtkinter as ctk
 from ctkfontawesome import icon_to_ctkimage
 
 from src.ui.tooltip import ToolTip
+from src.ui.underlined_entry import UnderlinedEntry
 
 question_icon = icon_to_ctkimage(
     "circle-question",
@@ -122,6 +123,33 @@ class CheckboxField(SettingField):
         self.variable.set(value)
 
 
+class TextField(SettingField):
+    def __init__(
+        self,
+        master,
+        label,
+        help_text=None,
+        on_change=None,
+    ):
+        super().__init__(master, on_change)
+
+        self._add_label(label, help_text)
+
+        self.entry = UnderlinedEntry(self, font_size=14)
+        self.entry.pack(fill="x")
+
+        # Called on every edit, including paste
+        self.entry.variable.trace_add("write", lambda *_: self._notify())
+
+    def get(self):
+        return self.entry.get()
+
+    def set(self, value):
+        on_change, self.on_change = self.on_change, None
+        self.entry.set(value)
+        self.on_change = on_change
+
+
 class DropdownField(SettingField):
     """Dropdown that shows translated labels but works with internal values."""
 
@@ -163,7 +191,8 @@ class SliderField(SettingField):
     """Slider with its current value and limits.
 
     With the "%" suffix the value is stored as a fraction (0.5)
-    and displayed as a percentage (50%).
+    and displayed as a percentage (50%). With decimals=0 the value
+    is a whole number.
     """
 
     def __init__(
@@ -174,12 +203,14 @@ class SliderField(SettingField):
         maximum,
         steps=100,
         suffix="",
+        decimals=2,
         help_text=None,
         on_change=None,
     ):
         super().__init__(master, on_change)
 
         self.suffix = suffix
+        self.decimals = decimals
 
         self._add_label(label, help_text)
 
@@ -224,7 +255,12 @@ class SliderField(SettingField):
         ).pack(side="right", padx=(0, 60))
 
     def get(self):
-        return round(self.slider.get(), 2)
+        value = self.slider.get()
+
+        if self.decimals == 0:
+            return round(value)
+
+        return round(value, self.decimals)
 
     def set(self, value):
         self.slider.set(value)
@@ -238,4 +274,4 @@ class SliderField(SettingField):
         if self.suffix == "%":
             return f"{value * 100:.0f}%"
 
-        return f"{value:.2f}{self.suffix}"
+        return f"{value:.{self.decimals}f}{self.suffix}"

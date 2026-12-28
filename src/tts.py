@@ -65,7 +65,8 @@ def _generate(voice, text, speed, speaker_id, num_steps):
     config.sid = speaker_id
     config.num_steps = num_steps
     config.speed = speed
-    config.extra["lang"] = LANGUAGE
+    # Assign the whole dict: extra["lang"] = ... only changes a temporary copy
+    config.extra = {"lang": LANGUAGE}
 
     generated = voice.generate(text, config)
     audio = np.asarray(generated.samples, dtype=np.float32)

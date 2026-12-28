@@ -1,6 +1,9 @@
+from dataclasses import replace
+
 import customtkinter as ctk
-from src.ui.underlined_entry import UnderlinedEntry
 from ctkfontawesome import icon_to_ctkimage
+
+from src.ui.fields import DropdownField, SliderField, TextField
 
 chevron_down_icon = icon_to_ctkimage(
     "chevron-down",
@@ -21,19 +24,27 @@ volume_icon = icon_to_ctkimage(
     scale_to_width=12
 )
 
+SPEAKER_OPTIONS = {
+    speaker_id: f"Голос {speaker_id}"
+    for speaker_id in range(10)
+}
+
+PREVIEW_TEXT = "Прослухати"
+PREVIEW_BUSY_TEXT = "Відтворення..."
+PREVIEW_NOT_READY_TEXT = "Голос ще завантажується"
+
+
 class TTSEventCard(ctk.CTkFrame):
+    """Expandable card with the voice settings of one event."""
+
     def __init__(
         self,
         master,
         title,
         description,
-        phrase,
-        speaker=1,
-        speed=1.0,
-        volume=80,
-        quality=2,
-        enabled=True,
-        **kwargs
+        event,
+        on_change=None,
+        on_preview=None,
     ):
         super().__init__(
             master,
@@ -41,279 +52,180 @@ class TTSEventCard(ctk.CTkFrame):
             border_width=1,
             border_color=("gray80", "gray30"),
             fg_color="transparent",
-            **kwargs
         )
 
+        self.event_config = event
+        self.on_change = on_change
+        self.on_preview = on_preview
+        self.fields = {}
         self.expanded = False
 
-        # Event header
-        self.header = ctk.CTkFrame(
-            self,
-            fg_color="transparent"
-        )
-        self.header.pack(fill="x", padx=14, pady=10)
+        # Header
+        header = ctk.CTkFrame(self, fg_color="transparent")
+        header.pack(fill="x", padx=14, pady=10)
 
-        self.enabled_var = ctk.BooleanVar(value=enabled)
+        self.enabled_variable = ctk.BooleanVar(value=event.enabled)
 
-        self.enabled_checkbox = ctk.CTkCheckBox(
-            self.header,
+        ctk.CTkCheckBox(
+            header,
             text=title,
-            variable=self.enabled_var
-        )
-        self.enabled_checkbox.pack(side="left", padx=5)
+            variable=self.enabled_variable,
+            command=self._notify,
+        ).pack(side="left", padx=5)
 
         self.expand_button = ctk.CTkButton(
-            self.header,
+            header,
             text="",
             image=chevron_down_icon,
             width=28,
             height=28,
             fg_color="transparent",
             hover_color=("gray80", "gray35"),
-            command=self.toggle
+            command=self.toggle,
         )
         self.expand_button.pack(side="right")
 
         # Expandable content
-        self.body = ctk.CTkFrame(
-            self,
-            fg_color="transparent"
-        )
+        self.body = ctk.CTkFrame(self, fg_color="transparent")
 
-        self.description = ctk.CTkLabel(
+        ctk.CTkLabel(
             self.body,
             text=description,
             text_color="gray60",
             font=ctk.CTkFont(size=11),
             anchor="w",
-        )
-        self.description.pack(fill="x", pady=(0, 10))
+        ).pack(fill="x", pady=(0, 10))
 
-        # Phrase
-        self.add_label("Текст повідомлення")
-
-        self.phrase_entry = UnderlinedEntry(
-            self.body
-        )
-        self.phrase_entry.pack(fill="x", pady=(0, 12))
-
-        # Speaker
-        self.add_label("Голос (Speaker ID)")
-
-        self.speaker_menu = ctk.CTkOptionMenu(
-            self.body,
-            values=[f"Speaker {i}" for i in range(1, 11)],
-            width=150,
-        )
-        self.speaker_menu.set(f"Speaker {speaker}")
-        self.speaker_menu.pack(anchor="w", pady=(0, 12))
-
-        # Speed
-        self.add_slider(
-            "Швидкість",
-            0.5,
-            2.0,
-            speed,
-            "{:.2f}x",
+        self._add_field(
+            "phrase",
+            TextField(self.body, label="Текст повідомлення"),
         )
 
-        # Volume
-        self.add_slider(
-            "Гучність",
-            0,
-            100,
-            volume,
-            "{:.0f}%",
+        self._add_field(
+            "speaker_id",
+            DropdownField(
+                self.body,
+                label="Голос",
+                options=SPEAKER_OPTIONS,
+            ),
         )
 
-        # Quality
-        self.add_slider(
-            "Якість синтезу",
-            1,
-            3,
-            quality,
-            "{:.0f}",
+        self._add_field(
+            "speed",
+            SliderField(
+                self.body,
+                label="Швидкість",
+                minimum=0.5,
+                maximum=2.0,
+                steps=30,
+                suffix="x",
+                help_text=(
+                    "Визначає швидкість мовлення. На високій швидкості модель може "
+                    "не озвучити коротку фразу, тоді вона відтвориться зі швидкістю 1.00x."
+                ),
+            ),
         )
 
-        # Test button
-        self.test_button = ctk.CTkButton(
+        self._add_field(
+            "volume",
+            SliderField(
+                self.body,
+                label="Гучність",
+                minimum=0.0,
+                maximum=3.0,
+                steps=60,
+                suffix="%",
+            ),
+        )
+
+        self._add_field(
+            "num_steps",
+            SliderField(
+                self.body,
+                label="Якість синтезу (кроки)",
+                minimum=4,
+                maximum=16,
+                steps=12,
+                decimals=0,
+                help_text=(
+                    "Більше кроків покращує якість голосу, але довше створює фразу. "
+                    "Готова фраза зберігається, тому на швидкість відповіді це не впливає."
+                ),
+            ),
+        )
+
+        self.preview_button = ctk.CTkButton(
             self.body,
             image=volume_icon,
-            text="Прослухати",
+            text=PREVIEW_TEXT,
             height=34,
             fg_color=("gray80", "#343434"),
             hover_color=("gray70", "#454545"),
             text_color=("gray10", "white"),
-            command=self.test,
+            command=self.preview,
         )
-        self.test_button.pack(
-            anchor="w",
-            pady=(12, 5)
+        self.preview_button.pack(anchor="w", pady=(12, 5))
+
+    def get_event(self):
+        return replace(
+            self.event_config,
+            enabled=self.enabled_variable.get(),
+            **{key: field.get() for key, field in self.fields.items()},
         )
 
-    def add_label(self, text):
-        ctk.CTkLabel(
-            self.body,
-            text=text,
-            font=ctk.CTkFont(size=12),
-            anchor="w",
-        ).pack(fill="x", pady=(0, 5))
+    def is_valid(self):
+        event = self.get_event()
 
-    def add_slider(self, title, minimum, maximum, value, fmt):
-        container = ctk.CTkFrame(
-            self.body,
-            fg_color="transparent"
-        )
-        container.pack(fill="x", pady=(0, 10))
-
-        header = ctk.CTkFrame(
-            container,
-            fg_color="transparent"
-        )
-        header.pack(fill="x")
-
-        ctk.CTkLabel(
-            header,
-            text=title,
-            font=ctk.CTkFont(size=12),
-        ).pack(side="left")
-
-        value_label = ctk.CTkLabel(
-            header,
-            text=fmt.format(value),
-            text_color="gray60",
-            font=ctk.CTkFont(size=12, weight="bold"),
-        )
-        value_label.pack(side="right")
-
-        slider = ctk.CTkSlider(
-            container,
-            from_=minimum,
-            to=maximum,
-            number_of_steps=100,
-            command=lambda v: value_label.configure(
-                text=fmt.format(v)
-            ),
-        )
-        slider.set(value)
-        slider.pack(fill="x", pady=(5, 0))
+        return bool(event.phrase) or not event.enabled
 
     def toggle(self):
-        if self.expanded:
-            self.body.pack_forget()
-            self.expand_button.configure(image=chevron_down_icon)
-        else:
-            self.body.pack(
-                fill="x",
-                padx=14,
-                pady=(0, 12)
-            )
-            self.expand_button.configure(image=chevron_up_icon)
-
         self.expanded = not self.expanded
 
-        self.update_idletasks()
-        self.master.update_idletasks()
+        if self.expanded:
+            self.body.pack(fill="x", padx=14, pady=(0, 12))
+        else:
+            self.body.pack_forget()
 
-    def test(self):
-        print(
-            f"Testing: {self.phrase_entry.get()} | "
-            f"{self.speaker_menu.get()}"
+        self.expand_button.configure(
+            image=chevron_up_icon if self.expanded else chevron_down_icon
         )
 
-class TTSSettings(ctk.CTkFrame):
+    def preview(self):
+        """Play the phrase with the values shown now, without saving them."""
+        if self.on_preview is None or not self.fields["phrase"].get():
+            return
 
-    def __init__(self, master, **kwargs):
-        super().__init__(
-            master,
-            fg_color="transparent",
-            **kwargs
-        )
+        thread = self.on_preview(self.get_event())
 
-        self.events = []
+        if thread is None:
+            self._set_preview_state(PREVIEW_NOT_READY_TEXT, "disabled")
+            self.after(2000, self._reset_preview)
+            return
 
-        # Global settings
-        self.global_enabled = ctk.BooleanVar(value=True)
+        self._set_preview_state(PREVIEW_BUSY_TEXT, "disabled")
+        self._wait_for_preview(thread)
 
-        ctk.CTkCheckBox(
-            self,
-            text="Увімкнути голосові сповіщення",
-            variable=self.global_enabled,
-        ).pack(
-            anchor="w",
-            padx=15,
-            pady=(0, 15)
-        )
+    def _wait_for_preview(self, thread):
+        if thread.is_alive():
+            self.after(200, lambda: self._wait_for_preview(thread))
+        else:
+            self._reset_preview()
 
-        # Events
-        self.add_tts_event(
-            "Активація Jarvis",
-            "Фраза після розпізнавання ключового слова.",
-            "Jarvis готовий до роботи!",
-            speaker=1,
-            speed=1.0,
-            volume=80,
-        )
+    def _reset_preview(self):
+        self._set_preview_state(PREVIEW_TEXT, "normal")
 
-        self.add_tts_event(
-            "Виконання команди",
-            "Фраза перед виконанням команди.",
-            "Виконую",
-            speaker=1,
-            speed=1.0,
-            volume=80,
-        )
+    def _set_preview_state(self, text, state):
+        # The form may have been rebuilt while the phrase was playing
+        if self.winfo_exists():
+            self.preview_button.configure(text=text, state=state)
 
-        self.add_tts_event(
-            "Команду не розпізнано",
-            "Фраза, якщо Jarvis не зміг розпізнати команду.",
-            "Не вдалося розпізнати команду. Повторіть, будь ласка.",
-            speaker=1,
-            speed=0.95,
-            volume=80,
-        )
+    def _add_field(self, key, field):
+        field.set(getattr(self.event_config, key))
+        field.on_change = self._notify
+        field.pack(fill="x", pady=(0, 10))
 
-        self.add_tts_event(
-            "Помилка",
-            "Фраза після виникнення помилки.",
-            "Виникла помилка під час виконання операції.",
-            speaker=3,
-            speed=0.85,
-            volume=100,
-        )
+        self.fields[key] = field
 
-        self.add_tts_event(
-            "Очікування виклику",
-            "Фраза після запуску асистента та завершення режиму команд.",
-            "Чекаю на виклик",
-            speaker=1,
-            speed=1.0,
-            volume=80,
-            enabled=False,
-        )
-
-        self.add_tts_event(
-            "Завершення роботи",
-            "Фраза перед завершенням роботи асистента.",
-            "До зустрічі!",
-            speaker=1,
-            speed=1.0,
-            volume=80,
-            enabled=False,
-        )
-
-    def add_tts_event(self, title, description, phrase, **kwargs):
-        card = TTSEventCard(
-            self,
-            title=title,
-            description=description,
-            phrase=phrase,
-            **kwargs
-        )
-        card.pack(
-            fill="x",
-            padx=10,
-            pady=3
-        )
-
-        self.events.append(card)
+    def _notify(self):
+        if self.on_change is not None:
+            self.on_change()

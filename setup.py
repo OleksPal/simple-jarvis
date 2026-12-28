@@ -222,8 +222,6 @@ data = {
             "follow_up_timeout": 15.0
         },
         "tts": {
-            "speed": 1.0,
-            "volume": 1,
             "enabled": True,
             "events": {
                 name: asdict(event)

@@ -14,7 +14,7 @@ from src.ui.fields import (
     SliderField,
 )
 from src.ui.microphone_selector import MicrophoneSelector
-from src.ui.tts_settings import TTSSettings
+from src.ui.tts_settings import TTSEventCard
 
 common_icon = icon_to_ctkimage(
     "gear",
@@ -333,7 +333,31 @@ class ActivationSection(SettingsSection):
 
 
 class TTSSection(SettingsSection):
-    def __init__(self, master, config, on_change):
+    # Event name in the config -> card title and description
+    EVENTS = {
+        "activation": (
+            "Активація Jarvis",
+            "Фраза після розпізнавання ключового слова.",
+        ),
+        "command_executed": (
+            "Виконання команди",
+            "Фраза перед виконанням команди.",
+        ),
+        "command_not_recognized": (
+            "Команду не розпізнано",
+            "Фраза, якщо Jarvis не зміг розпізнати команду.",
+        ),
+        "error": (
+            "Помилка",
+            "Фраза після виникнення помилки.",
+        ),
+        "standby": (
+            "Очікування виклику",
+            "Фраза після запуску асистента та завершення режиму команд.",
+        ),
+    }
+
+    def __init__(self, master, config, on_change, on_preview=None):
         super().__init__(
             master,
             config,
@@ -342,49 +366,43 @@ class TTSSection(SettingsSection):
             icon=tts_icon,
         )
 
-        tts_settings = TTSSettings(self)
-        tts_settings.pack(
-            fill="x",
-            expand=False,
-            padx=20,
-            pady=10
+        self.add_field(
+            "tts_enabled",
+            CheckboxField(
+                self,
+                label="Увімкнути голосові сповіщення",
+            ),
+            anchor="w",
+            pady=7,
         )
 
-        # TTS/Speed
-        self.add_field(
-            "tts_speed",
-            SliderField(
-                self,
-                label="Швидкість відтворення",
-                minimum=0.1,
-                maximum=3.0,
-                steps=58,
-                suffix="х",
-                help_text=(
-                    "Визначає швидкість відтворення голосу асистента. "
-                    "Нижче значення робить мовлення повільнішим і чіткішим, вище — швидшим. "
-                    "Збільште швидкість, щоб скоротити час озвучення відповідей."
-                ),
-            ),
-        )
+        self.cards = {}
 
-        # TTS/Volume
-        self.add_field(
-            "tts_volume",
-            SliderField(
+        for name, (title, description) in self.EVENTS.items():
+            card = TTSEventCard(
                 self,
-                label="Гучність",
-                minimum=0.0,
-                maximum=3.0,
-                steps=60,
-                suffix="x",
-                help_text=(
-                    "Регулює гучність голосу асистента під час озвучення відповідей. "
-                    "Збільште значення, щоб зробити голос гучнішим, або зменште, щоб зробити "
-                    "його тихішим."
-                ),
-            ),
-        )
+                title=title,
+                description=description,
+                event=config.tts_events[name],
+                on_change=on_change,
+                on_preview=on_preview,
+            )
+            card.pack(fill="x", padx=25, pady=3)
+
+            self.cards[name] = card
+
+    def get_values(self):
+        return {
+            **super().get_values(),
+            "tts_events": {
+                # Keep the events that have no card
+                **self.initial_config.tts_events,
+                **{name: card.get_event() for name, card in self.cards.items()},
+            },
+        }
+
+    def is_valid(self):
+        return all(card.is_valid() for card in self.cards.values())
 
 
 class CommandProcessingSection(SettingsSection):

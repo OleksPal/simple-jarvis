@@ -46,12 +46,14 @@ class AppSettings(ctk.CTkFrame):
         on_cancel=None,
         get_input_endpoints=None,
         on_mic_level=None,
+        on_tts_preview=None,
         **kwargs
     ):
         super().__init__(master, fg_color="transparent", **kwargs)
 
         self.get_input_endpoints = get_input_endpoints
         self.on_mic_level = on_mic_level
+        self.on_tts_preview = on_tts_preview
 
         self.on_save_callback = on_save
         self.on_cancel_callback = on_cancel
@@ -185,7 +187,12 @@ class AppSettings(ctk.CTkFrame):
                 on_mic_level=self.on_mic_level,
             ),
             ActivationSection(parent, config, on_change),
-            TTSSection(parent, config, on_change),
+            TTSSection(
+                parent,
+                config,
+                on_change,
+                on_preview=self.on_tts_preview,
+            ),
             CommandProcessingSection(parent, config, on_change),
         ]
 

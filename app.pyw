@@ -15,6 +15,7 @@ from src.command_manager import load_commands, load_enabled_commands, save_comma
 from src.logger import setup_logger
 from dataclasses import asdict
 from src.config_store import ConfigStore
+from src.tts import speak
 from src.ui.log_console import LogConsole
 from src.ui.assistant_control import AssistantControl
 
@@ -288,6 +289,7 @@ class App(ctk.CTk):
             on_save=self.save_config,
             get_input_endpoints=get_input_endpoints,
             on_mic_level=self.assistant_control.overlay_toolbar.update_mic_level,
+            on_tts_preview=self.preview_tts,
         )
 
         self.settings_view.pack(
@@ -594,9 +596,6 @@ class App(ctk.CTk):
             should_stop,
         )
 
-        resources["tts_speed"] = config.tts_speed
-        resources["tts_volume"] = config.tts_volume
-
         if should_stop():
             return None
 
@@ -736,6 +735,43 @@ class App(ctk.CTk):
 
         self.after(100, self._process_assistant_events)
 
+    @staticmethod
+    def _get_tts_phrases(config):
+        """Return the parameters of every phrase that needs generated audio."""
+        if not config.tts_enabled:
+            return set()
+
+        return {
+            (event.phrase, event.speed, event.speaker_id, event.num_steps)
+            for event in config.tts_events.values()
+            if event.enabled
+        }
+
+    def preview_tts(self, event):
+        """Play the event phrase in the background, or return None if not ready."""
+        voice = self.assistant_resources["voice"]
+
+        if voice is None:
+            return None
+
+        def play():
+            try:
+                speak(
+                    voice,
+                    event.phrase,
+                    event.speed,
+                    event.volume,
+                    event.speaker_id,
+                    event.num_steps,
+                )
+            except Exception:
+                logger.exception("TTS preview failed")
+
+        thread = threading.Thread(target=play, daemon=True, name="TTSPreview")
+        thread.start()
+
+        return thread
+
     def requires_restart(self, old, new):
         """Check whether the running loop needs to restart."""
 
@@ -748,8 +784,8 @@ class App(ctk.CTk):
             old.model_size != new.model_size,
             old.use_cuda != new.use_cuda,
 
-            # Voice phrases are generated for a specific speed
-            old.tts_speed != new.tts_speed,
+            # Some voice phrases have to be generated
+            self._get_tts_phrases(new) - self._get_tts_phrases(old),
         ))
 
     @staticmethod
@@ -836,8 +872,6 @@ class App(ctk.CTk):
                     "follow_up_timeout": config.follow_up_timeout,
                 },
                 "tts": {
-                    "speed": config.tts_speed,
-                    "volume": config.tts_volume,
                     "enabled": config.tts_enabled,
                     "events": {
                         name: asdict(event)
