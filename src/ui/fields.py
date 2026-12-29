@@ -270,9 +270,12 @@ class SliderField(SettingField):
             from_=minimum,
             to=maximum,
             number_of_steps=steps,
+            # 0 stops the mouse wheel from changing the value
+            scroll_step=0,
             command=self._on_slide,
         )
         self.slider.pack(side="left", fill="x", expand=True)
+        self.slider.bind("<MouseWheel>", self._scroll_page)
 
         self.value_label = ctk.CTkLabel(
             slider_row,
@@ -316,6 +319,14 @@ class SliderField(SettingField):
     def _on_slide(self, _):
         self.value_label.configure(text=self._format(self.get()))
         self._notify()
+
+    def _scroll_page(self, event):
+        """Scroll the page when the mouse is over the slider.
+
+        The page ignores the wheel over a slider, so the same event is
+        sent to this field, where the page accepts it.
+        """
+        self.event_generate("<MouseWheel>", delta=event.delta)
 
     def _format(self, value):
         if self.suffix == "%":
