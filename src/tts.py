@@ -7,6 +7,8 @@ import sherpa_onnx
 import sounddevice as sd
 import soundfile as sf
 
+from src.time_stretch import change_speed
+
 MODEL_NAME = "sherpa-onnx-supertonic-3-tts-int8-2026-05-11"
 MODEL_DIR = Path("resources/tts/supertonic")
 
@@ -66,11 +68,12 @@ def load_voice(use_cuda: bool = False):
     return sherpa_onnx.OfflineTts(config)
 
 
-def _generate(voice, text, speed, speaker_id, num_steps):
+def _generate(voice, text, speaker_id, num_steps):
     config = sherpa_onnx.GenerationConfig()
     config.sid = speaker_id
     config.num_steps = num_steps
-    config.speed = speed
+    # The model drops sounds at a higher speed, so it is changed on playback
+    config.speed = 1.0
     # Assign the whole dict: extra["lang"] = ... only changes a temporary copy
     config.extra = {"lang": LANGUAGE}
 
@@ -99,14 +102,13 @@ def _get_phrase_path(event_name, command_name=None):
     return CACHE_DIR / f"{event_name}_{file_name}.wav"
 
 
-def _get_preview_path(text, speed, speaker_id, num_steps):
+def _get_preview_path(text, speaker_id, num_steps):
     """One event can have many trial recordings, so the name has all settings."""
     key = "|".join((MODEL_NAME, LANGUAGE, text))
     text_code = hashlib.sha256(key.encode("utf-8")).hexdigest()[:8]
 
     return PREVIEW_DIR / (
-        f"preview_voice{speaker_id}_speed{speed:.2f}"
-        f"_steps{num_steps}_{text_code}.wav"
+        f"preview_voice{speaker_id}_steps{num_steps}_{text_code}.wav"
     )
 
 
@@ -136,7 +138,6 @@ def _save_cached(path, audio, sample_rate):
 def _get_audio(
     voice,
     text,
-    speed,
     speaker_id,
     num_steps,
     event_name=None,
@@ -148,7 +149,7 @@ def _get_audio(
     The recording of an event is played as it is, so it must be removed
     with remove_phrases() when the event settings change.
     """
-    preview_path = _get_preview_path(text, speed, speaker_id, num_steps)
+    preview_path = _get_preview_path(text, speaker_id, num_steps)
     path = (
         _get_phrase_path(event_name, command_name)
         if event_name else preview_path
@@ -167,11 +168,7 @@ def _get_audio(
             _save_cached(path, *cached)
             return cached
 
-    audio, sample_rate = _generate(voice, text, speed, speaker_id, num_steps)
-
-    # The model can return silence for short phrases at a high speed
-    if speed > 1.0 and _is_silent(audio):
-        audio, sample_rate = _generate(voice, text, 1.0, speaker_id, num_steps)
+    audio, sample_rate = _generate(voice, text, speaker_id, num_steps)
 
     if not _is_silent(audio):
         _save_cached(path, audio, sample_rate)
@@ -179,12 +176,12 @@ def _get_audio(
     return audio, sample_rate
 
 
-def prepare_phrase(voice, event_name, text, speed, speaker_id, num_steps):
+def prepare_phrase(voice, event_name, text, speaker_id, num_steps):
     """Generate the phrase if it isn't cached yet, so speak() plays it at once."""
     text = text.strip()
 
     if text:
-        _get_audio(voice, text, speed, speaker_id, num_steps, event_name)
+        _get_audio(voice, text, speaker_id, num_steps, event_name)
 
 
 def _remove_files(paths):
@@ -250,12 +247,12 @@ def speak(
     audio, sample_rate = _get_audio(
         voice,
         text,
-        speed,
         speaker_id,
         num_steps,
         event_name,
         command_name,
     )
+    audio = change_speed(audio, sample_rate, speed)
     audio = np.clip(audio * volume, -1.0, 1.0)
 
     sd.play(audio, samplerate=sample_rate)

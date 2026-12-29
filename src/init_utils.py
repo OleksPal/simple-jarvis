@@ -164,7 +164,6 @@ def setup_tts_phrases(voice, config, should_stop=None):
                 voice,
                 name,
                 event.phrase,
-                event.speed,
                 event.speaker_id,
                 event.num_steps,
             )

@@ -410,7 +410,6 @@ for name, event in default_events.items():
             voice,
             name,
             event.phrase,
-            event.speed,
             event.speaker_id,
             event.num_steps,
         )

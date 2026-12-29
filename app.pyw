@@ -764,7 +764,7 @@ class App(ctk.CTk):
             return set()
 
         return {
-            (name, event.phrase, event.speed, event.speaker_id, event.num_steps)
+            (name, event.phrase, event.speaker_id, event.num_steps)
             for name, event in config.tts_events.items()
             if event.enabled
         }
@@ -774,8 +774,8 @@ class App(ctk.CTk):
         """Return the events whose recording no longer matches the settings."""
 
         def get_recording_settings(event):
-            # These two don't affect the recorded audio
-            return replace(event, enabled=True, volume=1.0)
+            # These don't affect the recorded audio
+            return replace(event, enabled=True, volume=1.0, speed=1.0)
 
         return {
             name
