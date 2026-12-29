@@ -17,6 +17,10 @@ question_icon = icon_to_ctkimage(
     scale_to_width=14
 )
 
+# Combining accent, shown above the letter before it
+STRESS_MARK = "\u0301"
+VOWELS = tuple("аеєиіїоуюяaeiouy")
+
 
 class HelpIcon(ctk.CTkLabel):
     def __init__(self, master, help_text):
@@ -129,17 +133,59 @@ class TextField(SettingField):
         master,
         label,
         help_text=None,
+        hints=(),
+        stress_button=False,
         on_change=None,
     ):
         super().__init__(master, on_change)
 
         self._add_label(label, help_text)
 
-        self.entry = UnderlinedEntry(self, font_size=14)
-        self.entry.pack(fill="x")
+        row = ctk.CTkFrame(self, fg_color="transparent")
+        row.pack(fill="x")
+
+        self.entry = UnderlinedEntry(row, font_size=14)
+        self.entry.pack(side="left", fill="x", expand=True)
+
+        if stress_button:
+            ctk.CTkButton(
+                row,
+                text=f"а{STRESS_MARK}",
+                width=32,
+                height=28,
+                fg_color=("gray80", "#343434"),
+                hover_color=("gray70", "#454545"),
+                text_color=("gray10", "white"),
+                command=self.insert_stress_mark,
+            ).pack(side="right", padx=(8, 0))
+
+        # Short notes, always visible below the entry
+        for index, hint in enumerate(hints):
+            ctk.CTkLabel(
+                self,
+                text=f"* {hint}",
+                text_color="gray60",
+                font=ctk.CTkFont(size=11),
+                height=16,
+                anchor="w",
+            ).pack(fill="x", pady=(4 if index == 0 else 0, 0))
 
         # Called on every edit, including paste
         self.entry.variable.trace_add("write", lambda *_: self._notify())
+
+    def insert_stress_mark(self):
+        """Insert the mark at the cursor, but only right after a vowel."""
+        entry = self.entry.entry
+        text = entry.get()
+        cursor = entry.index("insert")
+
+        after_vowel = text[:cursor][-1:].lower() in VOWELS
+        already_stressed = text[cursor:].startswith(STRESS_MARK)
+
+        if after_vowel and not already_stressed:
+            entry.insert(cursor, STRESS_MARK)
+
+        self.entry.focus()
 
     def get(self):
         return self.entry.get()

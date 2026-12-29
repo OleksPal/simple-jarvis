@@ -4,7 +4,7 @@ import customtkinter as ctk
 from ctkfontawesome import icon_to_ctkimage
 
 from src.speech_config import COMMAND_PLACEHOLDER
-from src.ui.fields import DropdownField, SliderField, TextField
+from src.ui.fields import STRESS_MARK, DropdownField, SliderField, TextField
 
 chevron_down_icon = icon_to_ctkimage(
     "chevron-down",
@@ -32,9 +32,14 @@ SPEAKER_OPTIONS = {
 
 HEADER_HOVER_COLOR = ("gray85", "gray25")
 
+STRESS_HINT = (
+    f"Кнопка «а{STRESS_MARK}» додає наголос: поставте курсор "
+    "одразу після наголошеної голосної та натисніть її"
+)
+
 COMMAND_NAME_HINT = (
-    f"Додайте {COMMAND_PLACEHOLDER}, щоб Jarvis називав команду, наприклад: "
-    f"«Виконую команду: {COMMAND_PLACEHOLDER}». Під час першого виконання кожної команди фраза створюється кілька секунд."
+    f"Додайте {COMMAND_PLACEHOLDER}, щоб Jarvis називав команду, "
+    f"наприклад: «Виконую команду: {COMMAND_PLACEHOLDER}»"
 )
 
 # Used instead of the command name in the preview
@@ -141,21 +146,26 @@ class TTSEventCard(ctk.CTkFrame):
             anchor="w",
         ).pack(fill="x", pady=(0, 10))
 
-        self._add_field(
-            "phrase",
-            TextField(self.body, label="Текст повідомлення"),
-        )
+        hints = [STRESS_HINT]
 
         if supports_command_name:
-            ctk.CTkLabel(
+            hints.append(COMMAND_NAME_HINT)
+
+        self._add_field(
+            "phrase",
+            TextField(
                 self.body,
-                text=COMMAND_NAME_HINT,
-                text_color="gray60",
-                font=ctk.CTkFont(size=11),
-                anchor="w",
-                justify="left",
-                wraplength=500,
-            ).pack(fill="x", pady=(0, 10))
+                label="Текст повідомлення",
+                hints=hints,
+                stress_button=True,
+                help_text=(
+                    "Вимову можна змінити розділовими знаками та наголосами.\n\n"
+                    "Кома або тире додає коротку паузу, крапка — довшу.\n\n"
+                    "Наголос може змінити значення слова: "
+                    "за\u0301мок або замо\u0301к."
+                ),
+            ),
+        )
 
         self._add_field(
             "speaker_id",
@@ -163,6 +173,10 @@ class TTSEventCard(ctk.CTkFrame):
                 self.body,
                 label="Голос",
                 options=SPEAKER_OPTIONS,
+                help_text=(
+                    "Голос, яким Jarvis озвучує цю фразу. "
+                    "Голоси 0–4 — жіночі, 5–9 — чоловічі."
+                ),
             ),
         )
 
@@ -191,6 +205,10 @@ class TTSEventCard(ctk.CTkFrame):
                 maximum=3.0,
                 steps=60,
                 suffix="%",
+                help_text=(
+                    "Визначає гучність цієї фрази. 100% — звичайна гучність голосу. "
+                    "На високих значеннях звук може спотворюватися."
+                ),
             ),
         )
 
@@ -204,8 +222,9 @@ class TTSEventCard(ctk.CTkFrame):
                 steps=12,
                 decimals=0,
                 help_text=(
-                    "Більше кроків покращує якість голосу, але довше створює фразу. "
-                    "Готова фраза зберігається, тому на швидкість відповіді це не впливає."
+                    "Більше кроків покращує якість голосу, але фраза довше створюється. "
+                    "Зачекати потрібно лише перед першим відтворенням фрази, "
+                    "далі вона звучатиме без затримки."
                 ),
             ),
         )
