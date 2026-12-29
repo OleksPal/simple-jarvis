@@ -67,6 +67,7 @@ class OverlayToolbar(ctk.CTkToplevel):
 
         self.on_microphone = on_microphone
         self.on_manual_command = on_manual_command
+        self.on_visibility_change = None
         self.mic_enabled = True
 
         self.overrideredirect(True)
@@ -320,9 +321,17 @@ class OverlayToolbar(ctk.CTkToplevel):
         # Reapply after Windows maps the window
         self.after(50, self.set_no_activate)
 
+        self._report_visibility(True)
+
     def hide(self):
         self._hide_text_popup()
         self.withdraw()
+
+        self._report_visibility(False)
+
+    def _report_visibility(self, visible):
+        if self.on_visibility_change is not None:
+            self.on_visibility_change(visible)
 
     # Dragging
     def start_drag(self, event):

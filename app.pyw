@@ -60,7 +60,8 @@ class App(ctk.CTk):
         self.minsize(950, 600)
 
         self.protocol("WM_DELETE_WINDOW", self.hide_to_tray)
-        self.tray_icon = None        
+        self.tray_icon = None
+        self.overlay_visible = False
 
         # Application state
         self.enabled_commands = load_enabled_commands(COMMANDS_PATH)
@@ -136,6 +137,9 @@ class App(ctk.CTk):
             on_start=self.start_assistant,
             on_stop=self.stop_assistant,
             on_manual_command=self.request_manual_command,
+        )
+        self.assistant_control.overlay_toolbar.on_visibility_change = (
+            self._on_overlay_visibility_change
         )
 
         self.assistant_control.grid(
@@ -863,6 +867,13 @@ class App(ctk.CTk):
                 default=True
             ),
             pystray.MenuItem(
+                lambda item: (
+                    "Приховати оверлей" if self.overlay_visible
+                    else "Показати оверлей"
+                ),
+                self.toggle_overlay
+            ),
+            pystray.MenuItem(
                 "Вийти",
                 self.exit_app
             )
@@ -876,6 +887,17 @@ class App(ctk.CTk):
         )
 
         self.tray_icon.run()
+
+    def toggle_overlay(self, icon=None, item=None):
+        # Schedule Tkinter operations on its main thread
+        self.after(0, self.assistant_control.toggle_overlay_toolbar)
+
+    def _on_overlay_visibility_change(self, visible):
+        """Keep the tray menu text right, however the overlay was opened."""
+        self.overlay_visible = visible
+
+        if self.tray_icon:
+            self.tray_icon.update_menu()
 
     def show_window(self, icon=None, item=None):
         # Schedule Tkinter operations on its main thread
