@@ -1,3 +1,11 @@
+import sys
+
+from src.single_instance import acquire_single_instance, is_show_requested
+
+# Checked before the other imports, because they take several seconds
+if __name__ == "__main__" and not acquire_single_instance():
+    sys.exit()
+
 import customtkinter as ctk
 from ctkfontawesome import icon_to_ctkimage
 from pathlib import Path
@@ -13,7 +21,10 @@ from src.ui.app_settings import AppSettings
 from src.check_microphone import get_input_endpoints
 from src.command_manager import load_commands, load_enabled_commands, save_commands, get_phrases
 from src.logger import setup_logger
+from dataclasses import asdict, replace
 from src.config_store import ConfigStore
+from src.speech_config import COMMAND_EVENT
+from src.tts import remove_phrases, remove_unused_command_phrases, speak
 from src.ui.log_console import LogConsole
 from src.ui.assistant_control import AssistantControl
 
@@ -49,7 +60,8 @@ class App(ctk.CTk):
         self.minsize(950, 600)
 
         self.protocol("WM_DELETE_WINDOW", self.hide_to_tray)
-        self.tray_icon = None        
+        self.tray_icon = None
+        self.overlay_visible = False
 
         # Application state
         self.enabled_commands = load_enabled_commands(COMMANDS_PATH)
@@ -126,6 +138,9 @@ class App(ctk.CTk):
             on_stop=self.stop_assistant,
             on_manual_command=self.request_manual_command,
         )
+        self.assistant_control.overlay_toolbar.on_visibility_change = (
+            self._on_overlay_visibility_change
+        )
 
         self.assistant_control.grid(
             row=0,
@@ -161,6 +176,8 @@ class App(ctk.CTk):
 
         # Assistant state
         self.assistant_thread = None
+        self.launch_announced = False
+        self.outdated_tts_events = set()
         self.assistant_running = False
         self.restart_requested = False
 
@@ -176,7 +193,7 @@ class App(ctk.CTk):
             "speech_model_size": None,
             "speech_device": None,
             "voice": None,
-            "tts_device": None,
+            "tts_use_cuda": None,
             "resolver_model": None,
             "wakeword_model": None,
             "command_resolver_threshold": 0.8,
@@ -287,6 +304,7 @@ class App(ctk.CTk):
             on_save=self.save_config,
             get_input_endpoints=get_input_endpoints,
             on_mic_level=self.assistant_control.overlay_toolbar.update_mic_level,
+            on_tts_preview=self.preview_tts,
         )
 
         self.settings_view.pack(
@@ -575,20 +593,14 @@ class App(ctk.CTk):
         if should_stop():
             return None
 
-        # TTS: reload only when device changes.
+        # TTS: reload only when the device changes.
         if (
             resources["voice"] is None
-            or resources["tts_device"] != config.use_cuda
+            or resources["tts_use_cuda"] != config.use_cuda
         ):
-            old_voice = resources["voice"]
+            # Free the old voice before loading the new one.
             resources["voice"] = None
-            resources["tts_device"] = None
-
-            del old_voice
             init_utils.cleanup_memory()
-
-            if should_stop():
-                return None
 
             new_voice = init_utils.setup_tts(config.use_cuda)
 
@@ -598,10 +610,19 @@ class App(ctk.CTk):
                 return None
 
             resources["voice"] = new_voice
-            resources["tts_device"] = config.use_cuda
+            resources["tts_use_cuda"] = config.use_cuda
 
-        resources["tts_speed"] = config.tts_speed
-        resources["tts_volume"] = config.tts_volume
+        # The previous run could still be recording a phrase with the old
+        # settings when they were changed, so remove these recordings again.
+        while self.outdated_tts_events:
+            remove_phrases([self.outdated_tts_events.pop()])
+
+        # Only missing phrases are generated.
+        init_utils.setup_tts_phrases(
+            resources["voice"],
+            config,
+            should_stop,
+        )
 
         if should_stop():
             return None
@@ -645,6 +666,12 @@ class App(ctk.CTk):
             commands = load_enabled_commands(COMMANDS_PATH)
             phrases = get_phrases(commands)
 
+            # Turned off commands keep their recordings.
+            remove_unused_command_phrases(
+                COMMAND_EVENT,
+                load_commands(COMMANDS_PATH),
+            )
+
             encoded_options = init_utils.setup_encoded_phrases(
                 resources["resolver_model"],
                 phrases,
@@ -652,6 +679,11 @@ class App(ctk.CTk):
 
             if stop_event.is_set():
                 return
+
+            # Announce only the app launch, not every assistant restart.
+            if not self.launch_announced:
+                self.launch_announced = True
+                init_utils.speak_event(resources["voice"], config, "standby")
 
             self.assistant_events.put(("status", "Слухаю"))
 
@@ -674,6 +706,7 @@ class App(ctk.CTk):
         except Exception:
             failed = True
             logger.exception("Assistant failed")
+            self._speak_error()
 
         finally:
             self.assistant_running = False
@@ -683,6 +716,18 @@ class App(ctk.CTk):
                 "Помилка" if failed else "Зупинено",
             ))
 
+
+    def _speak_error(self):
+        voice = self.assistant_resources["voice"]
+
+        # The failure may have happened before the voice was loaded.
+        if voice is None:
+            return
+
+        try:
+            init_utils.speak_event(voice, self.config, "error")
+        except Exception:
+            logger.exception("Failed to speak the error phrase")
 
     def stop_assistant(self):
         if self.assistant_thread and self.assistant_thread.is_alive():
@@ -695,6 +740,9 @@ class App(ctk.CTk):
 
     def _process_assistant_events(self):
         """Update Tkinter widgets only on the main thread."""
+        if is_show_requested():
+            self.restore_window()
+
         try:
             while True:
                 event_type, value = self.assistant_events.get_nowait()
@@ -724,6 +772,58 @@ class App(ctk.CTk):
 
         self.after(100, self._process_assistant_events)
 
+    @staticmethod
+    def _get_tts_phrases(config):
+        """Return the parameters of every phrase that needs generated audio."""
+        if not config.tts_enabled:
+            return set()
+
+        return {
+            (name, event.phrase, event.speaker_id, event.num_steps)
+            for name, event in config.tts_events.items()
+            if event.enabled
+        }
+
+    @staticmethod
+    def _get_outdated_tts_events(old, new):
+        """Return the events whose recording no longer matches the settings."""
+
+        def get_recording_settings(event):
+            # These don't affect the recorded audio
+            return replace(event, enabled=True, volume=1.0, speed=1.0)
+
+        return {
+            name
+            for name, event in new.tts_events.items()
+            if get_recording_settings(event)
+            != get_recording_settings(old.tts_events[name])
+        }
+
+    def preview_tts(self, event):
+        """Play the event phrase in the background, or return None if not ready."""
+        voice = self.assistant_resources["voice"]
+
+        if voice is None:
+            return None
+
+        def play():
+            try:
+                speak(
+                    voice,
+                    event.phrase,
+                    event.speed,
+                    event.volume,
+                    event.speaker_id,
+                    event.num_steps,
+                )
+            except Exception:
+                logger.exception("TTS preview failed")
+
+        thread = threading.Thread(target=play, daemon=True, name="TTSPreview")
+        thread.start()
+
+        return thread
+
     def requires_restart(self, old, new):
         """Check whether the running loop needs to restart."""
 
@@ -735,6 +835,9 @@ class App(ctk.CTk):
             # Whisper model configuration
             old.model_size != new.model_size,
             old.use_cuda != new.use_cuda,
+
+            # Some voice phrases have to be generated
+            self._get_tts_phrases(new) - self._get_tts_phrases(old),
         ))
 
     @staticmethod
@@ -764,6 +867,13 @@ class App(ctk.CTk):
                 default=True
             ),
             pystray.MenuItem(
+                lambda item: (
+                    "Приховати оверлей" if self.overlay_visible
+                    else "Показати оверлей"
+                ),
+                self.toggle_overlay
+            ),
+            pystray.MenuItem(
                 "Вийти",
                 self.exit_app
             )
@@ -777,6 +887,17 @@ class App(ctk.CTk):
         )
 
         self.tray_icon.run()
+
+    def toggle_overlay(self, icon=None, item=None):
+        # Schedule Tkinter operations on its main thread
+        self.after(0, self.assistant_control.toggle_overlay_toolbar)
+
+    def _on_overlay_visibility_change(self, visible):
+        """Keep the tray menu text right, however the overlay was opened."""
+        self.overlay_visible = visible
+
+        if self.tray_icon:
+            self.tray_icon.update_menu()
 
     def show_window(self, icon=None, item=None):
         # Schedule Tkinter operations on its main thread
@@ -821,8 +942,11 @@ class App(ctk.CTk):
                     "follow_up_timeout": config.follow_up_timeout,
                 },
                 "tts": {
-                    "speed": config.tts_speed,
-                    "volume": config.tts_volume,
+                    "enabled": config.tts_enabled,
+                    "events": {
+                        name: asdict(event)
+                        for name, event in config.tts_events.items()
+                    },
                 },
                 "command_resolver": {
                     "threshold": config.command_resolver_threshold,
@@ -837,10 +961,15 @@ class App(ctk.CTk):
                 print(f"Failed to update autostart: {e}")
                 raise
 
+        # Remove before saving: a missing recording is always generated again.
+        outdated_events = self._get_outdated_tts_events(old_config, config)
+        self.outdated_tts_events |= outdated_events
+        remove_phrases(outdated_events)
+
         import json
 
         with open(CONFIG_PATH, "w", encoding="utf-8") as file:
-            json.dump(data, file, indent=4)
+            json.dump(data, file, ensure_ascii=False, indent=4)
 
         new_config = init_utils.load_setup(CONFIG_PATH)
 

@@ -80,8 +80,7 @@ def execute_command(command):
 
 def launch_program(path: str):
     if not os.path.exists(path):
-        print(f"File not found: {path}")
-        return
+        raise FileNotFoundError(f"File not found: {path}")
 
     os.startfile(path)
 
