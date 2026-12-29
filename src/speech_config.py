@@ -1,5 +1,9 @@
 from dataclasses import dataclass, field
 
+# The phrase of this event can contain the name of the command
+COMMAND_EVENT = "command_executed"
+COMMAND_PLACEHOLDER = "$"
+
 
 @dataclass
 class TTSEventConfig:

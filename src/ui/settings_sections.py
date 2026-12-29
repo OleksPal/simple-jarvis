@@ -7,6 +7,7 @@ with get_values(), keyed by config attribute name.
 import customtkinter as ctk
 from ctkfontawesome import icon_to_ctkimage
 
+from src.speech_config import COMMAND_EVENT
 from src.ui.fields import (
     CheckboxField,
     DropdownField,
@@ -386,6 +387,7 @@ class TTSSection(SettingsSection):
                 event=config.tts_events[name],
                 on_change=on_change,
                 on_preview=on_preview,
+                supports_command_name=name == COMMAND_EVENT,
             )
             card.pack(fill="x", padx=25, pady=3)
 

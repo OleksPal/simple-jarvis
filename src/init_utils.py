@@ -28,7 +28,13 @@ from src.command_manager import execute_command, get_phrases
 from src.command_resolver import encode_options, get_command
 
 from src.logger import get_logger
-from src.speech_config import SpeechConfig, TTSEventConfig, default_tts_events
+from src.speech_config import (
+    COMMAND_EVENT,
+    COMMAND_PLACEHOLDER,
+    SpeechConfig,
+    TTSEventConfig,
+    default_tts_events,
+)
 from src.config_store import ConfigStore
 
 logger = get_logger(__name__)
@@ -149,6 +155,10 @@ def setup_tts_phrases(voice, config, should_stop=None):
         if should_stop is not None and should_stop():
             return
 
+        # Phrases with a command name are generated on the first use of a command
+        if name == COMMAND_EVENT and COMMAND_PLACEHOLDER in event.phrase:
+            continue
+
         if event.enabled:
             prepare_phrase(
                 voice,
@@ -161,21 +171,30 @@ def setup_tts_phrases(voice, config, should_stop=None):
 
     logger.info("Голосові фрази підготовлено.")
 
-def speak_event(voice, config, event_name):
+def speak_event(voice, config, event_name, command_name=None):
     """Say the phrase of the event, unless it is turned off."""
     event = config.tts_events[event_name]
 
     if not config.tts_enabled or not event.enabled:
         return
 
+    phrase = event.phrase
+
+    if command_name is not None and COMMAND_PLACEHOLDER in phrase:
+        phrase = phrase.replace(COMMAND_PLACEHOLDER, command_name)
+    else:
+        # The same recording is used for every command
+        command_name = None
+
     speak(
         voice,
-        event.phrase,
+        phrase,
         event.speed,
         event.volume,
         event.speaker_id,
         event.num_steps,
         event_name,
+        command_name,
     )
 
 def setup_sentence_transformer():
@@ -353,7 +372,7 @@ def start_loop(
                 set_status("Говорю")
 
                 config = config_store.get()
-                speak_event(voice, config, "command_executed")
+                speak_event(voice, config, COMMAND_EVENT, command_name)
 
                 if stop_event is not None and stop_event.is_set():
                     break

@@ -15,7 +15,8 @@ from src.command_manager import load_commands, load_enabled_commands, save_comma
 from src.logger import setup_logger
 from dataclasses import asdict, replace
 from src.config_store import ConfigStore
-from src.tts import remove_phrases, speak
+from src.speech_config import COMMAND_EVENT
+from src.tts import remove_phrases, remove_unused_command_phrases, speak
 from src.ui.log_console import LogConsole
 from src.ui.assistant_control import AssistantControl
 
@@ -652,6 +653,12 @@ class App(ctk.CTk):
             # have been added, edited, or deleted in the UI.
             commands = load_enabled_commands(COMMANDS_PATH)
             phrases = get_phrases(commands)
+
+            # Turned off commands keep their recordings.
+            remove_unused_command_phrases(
+                COMMAND_EVENT,
+                load_commands(COMMANDS_PATH),
+            )
 
             encoded_options = init_utils.setup_encoded_phrases(
                 resources["resolver_model"],

@@ -1,4 +1,5 @@
 import hashlib
+import re
 from pathlib import Path
 
 import numpy as np
@@ -83,8 +84,19 @@ def _is_silent(audio):
     return audio.size == 0 or np.abs(audio).max() < SILENCE_PEAK
 
 
-def _get_phrase_path(event_name):
-    return CACHE_DIR / f"{event_name}.wav"
+def _get_phrase_path(event_name, command_name=None):
+    if command_name is None:
+        return CACHE_DIR / f"{event_name}.wav"
+
+    # Replace the characters Windows doesn't allow in file names
+    file_name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", command_name)[:80]
+
+    # Different commands must not share a file, for example "A/B" and "A:B"
+    if file_name != command_name:
+        code = hashlib.sha256(command_name.encode("utf-8")).hexdigest()[:8]
+        file_name = f"{file_name}_{code}"
+
+    return CACHE_DIR / f"{event_name}_{file_name}.wav"
 
 
 def _get_preview_path(text, speed, speaker_id, num_steps):
@@ -121,7 +133,15 @@ def _save_cached(path, audio, sample_rate):
         print(f"Failed to cache TTS audio: {exc}")
 
 
-def _get_audio(voice, text, speed, speaker_id, num_steps, event_name=None):
+def _get_audio(
+    voice,
+    text,
+    speed,
+    speaker_id,
+    num_steps,
+    event_name=None,
+    command_name=None,
+):
     """
     Without an event name the recording is temporary.
 
@@ -129,7 +149,10 @@ def _get_audio(voice, text, speed, speaker_id, num_steps, event_name=None):
     with remove_phrases() when the event settings change.
     """
     preview_path = _get_preview_path(text, speed, speaker_id, num_steps)
-    path = _get_phrase_path(event_name) if event_name else preview_path
+    path = (
+        _get_phrase_path(event_name, command_name)
+        if event_name else preview_path
+    )
 
     cached = _load_cached(path)
 
@@ -174,8 +197,23 @@ def _remove_files(paths):
 
 def remove_phrases(event_names):
     """Remove outdated recordings, so they are generated again."""
-    paths = map(_get_phrase_path, event_names)
-    _remove_files([path for path in paths if path.is_file()])
+    for event_name in event_names:
+        path = _get_phrase_path(event_name)
+
+        if path.is_file():
+            _remove_files([path])
+
+        # Recordings with command names
+        _remove_files(CACHE_DIR.glob(f"{event_name}_*.wav"))
+
+
+def remove_unused_command_phrases(event_name, command_names):
+    """Remove recordings of renamed and deleted commands."""
+    used_paths = {
+        _get_phrase_path(event_name, command_name)
+        for command_name in command_names
+    }
+    _remove_files(set(CACHE_DIR.glob(f"{event_name}_*.wav")) - used_paths)
 
 
 def clear_previews():
@@ -190,11 +228,13 @@ def speak(
     speaker_id: int = SPEAKER_ID,
     num_steps: int = NUM_STEPS,
     event_name: str | None = None,
+    command_name: str | None = None,
 ):
     """
     Convert text to speech and play it.
     Generated audio is cached on disk, so repeated phrases play at once.
     Without an event name it is kept only until the next app launch.
+    With a command name every command has its own recording.
     """
     text = text.strip()
 
@@ -214,6 +254,7 @@ def speak(
         speaker_id,
         num_steps,
         event_name,
+        command_name,
     )
     audio = np.clip(audio * volume, -1.0, 1.0)
 

@@ -3,6 +3,7 @@ from dataclasses import replace
 import customtkinter as ctk
 from ctkfontawesome import icon_to_ctkimage
 
+from src.speech_config import COMMAND_PLACEHOLDER
 from src.ui.fields import DropdownField, SliderField, TextField
 
 chevron_down_icon = icon_to_ctkimage(
@@ -31,6 +32,14 @@ SPEAKER_OPTIONS = {
 
 HEADER_HOVER_COLOR = ("gray85", "gray25")
 
+COMMAND_NAME_HINT = (
+    f"Додайте {COMMAND_PLACEHOLDER}, щоб Jarvis називав команду, наприклад: "
+    f"«Виконую команду: {COMMAND_PLACEHOLDER}». Під час першого виконання кожної команди фраза створюється кілька секунд."
+)
+
+# Used instead of the command name in the preview
+EXAMPLE_COMMAND_NAME = "Блокнот"
+
 PREVIEW_TEXT = "Прослухати"
 PREVIEW_BUSY_TEXT = "Відтворення..."
 PREVIEW_NOT_READY_TEXT = "Голос ще завантажується"
@@ -47,6 +56,7 @@ class TTSEventCard(ctk.CTkFrame):
         event,
         on_change=None,
         on_preview=None,
+        supports_command_name=False,
     ):
         super().__init__(
             master,
@@ -59,6 +69,7 @@ class TTSEventCard(ctk.CTkFrame):
         self.event_config = event
         self.on_change = on_change
         self.on_preview = on_preview
+        self.supports_command_name = supports_command_name
         self.fields = {}
         self.expanded = False
 
@@ -134,6 +145,17 @@ class TTSEventCard(ctk.CTkFrame):
             "phrase",
             TextField(self.body, label="Текст повідомлення"),
         )
+
+        if supports_command_name:
+            ctk.CTkLabel(
+                self.body,
+                text=COMMAND_NAME_HINT,
+                text_color="gray60",
+                font=ctk.CTkFont(size=11),
+                anchor="w",
+                justify="left",
+                wraplength=500,
+            ).pack(fill="x", pady=(0, 10))
 
         self._add_field(
             "speaker_id",
@@ -235,7 +257,18 @@ class TTSEventCard(ctk.CTkFrame):
         if self.on_preview is None or not self.fields["phrase"].get():
             return
 
-        thread = self.on_preview(self.get_event())
+        event = self.get_event()
+
+        if self.supports_command_name:
+            event = replace(
+                event,
+                phrase=event.phrase.replace(
+                    COMMAND_PLACEHOLDER,
+                    EXAMPLE_COMMAND_NAME,
+                ),
+            )
+
+        thread = self.on_preview(event)
 
         if thread is None:
             self._set_preview_state(PREVIEW_NOT_READY_TEXT, "disabled")
