@@ -1,3 +1,11 @@
+import sys
+
+from src.single_instance import acquire_single_instance, is_show_requested
+
+# Checked before the other imports, because they take several seconds
+if __name__ == "__main__" and not acquire_single_instance():
+    sys.exit()
+
 import customtkinter as ctk
 from ctkfontawesome import icon_to_ctkimage
 from pathlib import Path
@@ -728,6 +736,9 @@ class App(ctk.CTk):
 
     def _process_assistant_events(self):
         """Update Tkinter widgets only on the main thread."""
+        if is_show_requested():
+            self.restore_window()
+
         try:
             while True:
                 event_type, value = self.assistant_events.get_nowait()
