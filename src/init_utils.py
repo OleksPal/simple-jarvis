@@ -136,7 +136,14 @@ def setup_speech_recognition(model_size, use_cuda):
     return model
 
 def setup_tts(use_cuda: bool):
-    voice = load_voice(use_cuda)
+    """Load the voice, or return None if it can't be loaded."""
+    try:
+        voice = load_voice(use_cuda)
+    except Exception:
+        # Jarvis can work without the voice
+        logger.exception("Не вдалося завантажити голос. Jarvis працюватиме без озвучення.")
+        return None
+
     clear_previews()
 
     logger.info(
@@ -148,7 +155,7 @@ def setup_tts(use_cuda: bool):
 
 def setup_tts_phrases(voice, config, should_stop=None):
     """Generate the missing phrases of all enabled events in advance."""
-    if not config.tts_enabled:
+    if voice is None or not config.tts_enabled:
         return
 
     for name, event in config.tts_events.items():
@@ -160,13 +167,17 @@ def setup_tts_phrases(voice, config, should_stop=None):
             continue
 
         if event.enabled:
-            prepare_phrase(
-                voice,
-                name,
-                event.phrase,
-                event.speaker_id,
-                event.num_steps,
-            )
+            # A failed phrase must not stop the others or the assistant
+            try:
+                prepare_phrase(
+                    voice,
+                    name,
+                    event.phrase,
+                    event.speaker_id,
+                    event.num_steps,
+                )
+            except Exception:
+                logger.exception("Не вдалося підготувати фразу: %s", name)
 
     logger.info("Голосові фрази підготовлено.")
 
@@ -174,7 +185,7 @@ def speak_event(voice, config, event_name, command_name=None):
     """Say the phrase of the event, unless it is turned off."""
     event = config.tts_events[event_name]
 
-    if not config.tts_enabled or not event.enabled:
+    if voice is None or not config.tts_enabled or not event.enabled:
         return
 
     phrase = event.phrase
@@ -185,16 +196,20 @@ def speak_event(voice, config, event_name, command_name=None):
         # The same recording is used for every command
         command_name = None
 
-    speak(
-        voice,
-        phrase,
-        event.speed,
-        event.volume,
-        event.speaker_id,
-        event.num_steps,
-        event_name,
-        command_name,
-    )
+    # A failed phrase must not stop the assistant
+    try:
+        speak(
+            voice,
+            phrase,
+            event.speed,
+            event.volume,
+            event.speaker_id,
+            event.num_steps,
+            event_name,
+            command_name,
+        )
+    except Exception:
+        logger.exception("Не вдалося озвучити фразу: %s", event_name)
 
 def setup_sentence_transformer():
     MODEL_PATH = "resources/semantic_model"
