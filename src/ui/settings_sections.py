@@ -7,7 +7,6 @@ with get_values(), keyed by config attribute name.
 import customtkinter as ctk
 from ctkfontawesome import icon_to_ctkimage
 
-from src.speech_config import COMMAND_EVENT
 from src.ui.fields import (
     CheckboxField,
     DropdownField,
@@ -15,7 +14,7 @@ from src.ui.fields import (
     SliderField,
 )
 from src.ui.microphone_selector import MicrophoneSelector
-from src.ui.tts_settings import TTSEventCard
+from src.ui.tts_settings import TTSSettings
 
 common_icon = icon_to_ctkimage(
     "gear",
@@ -334,7 +333,7 @@ class ActivationSection(SettingsSection):
 
 
 class TTSSection(SettingsSection):
-    # Event name in the config -> card title and description
+    # Event name in the config -> title and description
     EVENTS = {
         "activation": (
             "Активація Jarvis",
@@ -377,34 +376,27 @@ class TTSSection(SettingsSection):
             pady=7,
         )
 
-        self.cards = {}
-
-        for name, (title, description) in self.EVENTS.items():
-            card = TTSEventCard(
-                self,
-                title=title,
-                description=description,
-                event=config.tts_events[name],
-                on_change=on_change,
-                on_preview=on_preview,
-                supports_command_name=name == COMMAND_EVENT,
-            )
-            card.pack(fill="x", padx=25, pady=3)
-
-            self.cards[name] = card
+        self.tts_settings = TTSSettings(
+            self,
+            titles=self.EVENTS,
+            events=config.tts_events,
+            on_change=on_change,
+            on_preview=on_preview,
+        )
+        self.tts_settings.pack(fill="x", padx=25, pady=(5, 0))
 
     def get_values(self):
         return {
             **super().get_values(),
             "tts_events": {
-                # Keep the events that have no card
+                # Keep the events that aren't in the list
                 **self.initial_config.tts_events,
-                **{name: card.get_event() for name, card in self.cards.items()},
+                **self.tts_settings.get_events(),
             },
         }
 
     def is_valid(self):
-        return all(card.is_valid() for card in self.cards.values())
+        return self.tts_settings.is_valid()
 
 
 class CommandProcessingSection(SettingsSection):

@@ -3,21 +3,8 @@ from dataclasses import replace
 import customtkinter as ctk
 from ctkfontawesome import icon_to_ctkimage
 
-from src.speech_config import COMMAND_PLACEHOLDER
+from src.speech_config import COMMAND_EVENT, COMMAND_PLACEHOLDER
 from src.ui.fields import STRESS_MARK, DropdownField, SliderField, TextField
-
-chevron_down_icon = icon_to_ctkimage(
-    "chevron-down",
-    fill="#FFFFFF",
-    scale_to_width=12
-)
-
-chevron_up_icon = icon_to_ctkimage(
-    "chevron-up",
-    fill="#FFFFFF",
-    scale_to_width=12,
-    scale_to_height=16,
-)
 
 volume_icon = icon_to_ctkimage(
     "volume",
@@ -30,12 +17,11 @@ SPEAKER_OPTIONS = {
     for speaker_id in range(10)
 }
 
-HEADER_HOVER_COLOR = ("gray85", "gray25")
+BORDER_COLOR = ("gray80", "gray30")
+HOVER_COLOR = ("gray85", "gray25")
+SELECTED_COLOR = ("gray80", "gray30")
 
-STRESS_HINT = (
-    f"Кнопка «а{STRESS_MARK}» додає наголос: поставте курсор "
-    "одразу після наголошеної голосної та натисніть її"
-)
+STRESS_HINT = f"Кнопка «а{STRESS_MARK}» ставить наголос на голосну перед курсором"
 
 COMMAND_NAME_HINT = (
     f"Додайте {COMMAND_PLACEHOLDER}, щоб Jarvis називав команду, "
@@ -50,101 +36,105 @@ PREVIEW_BUSY_TEXT = "Відтворення..."
 PREVIEW_NOT_READY_TEXT = "Голос ще завантажується"
 
 
-class TTSEventCard(ctk.CTkFrame):
-    """Expandable card with the voice settings of one event."""
+class TTSEventRow(ctk.CTkFrame):
+    """Event in the list: turns the event on or off and opens its settings."""
+
+    def __init__(self, master, title, enabled, on_select, on_change):
+        super().__init__(
+            master,
+            corner_radius=6,
+            fg_color="transparent",
+            cursor="hand2",
+        )
+
+        self.selected = False
+        self.hovered = False
+
+        self.enabled_variable = ctk.BooleanVar(value=enabled)
+
+        checkbox = ctk.CTkCheckBox(
+            self,
+            text="",
+            width=24,
+            variable=self.enabled_variable,
+            command=on_change,
+        )
+        checkbox.pack(side="left", padx=(10, 5), pady=6)
+
+        # Separate from the checkbox, so clicking it selects the event
+        title_label = ctk.CTkLabel(self, text=title, cursor="hand2")
+        title_label.pack(side="left", padx=(0, 10))
+
+        for widget in (self, title_label):
+            widget.bind("<Button-1>", lambda _: on_select())
+
+        # The mouse leaves the row when it moves onto a widget inside it,
+        # so every widget has to keep the row highlighted
+        for widget in (self, checkbox, title_label):
+            widget.bind("<Enter>", lambda _: self._set_hovered(True))
+            widget.bind("<Leave>", lambda _: self._set_hovered(False))
+
+    def is_enabled(self):
+        return self.enabled_variable.get()
+
+    def set_selected(self, selected):
+        self.selected = selected
+        self._update_color()
+
+    def _set_hovered(self, hovered):
+        self.hovered = hovered
+        self._update_color()
+
+    def _update_color(self):
+        if self.selected:
+            color = SELECTED_COLOR
+        elif self.hovered:
+            color = HOVER_COLOR
+        else:
+            color = "transparent"
+
+        if self.cget("fg_color") != color:
+            self.configure(fg_color=color)
+
+
+class TTSEventPanel(ctk.CTkFrame):
+    """Voice settings of one event."""
+
+    # Field name -> row, column and the number of columns it takes
+    LAYOUT = {
+        "phrase": (1, 0, 2),
+        "speaker_id": (2, 0, 1),
+        "num_steps": (2, 1, 1),
+        "speed": (3, 0, 1),
+        "volume": (3, 1, 1),
+    }
 
     def __init__(
         self,
         master,
-        title,
         description,
         event,
-        on_change=None,
+        on_change,
         on_preview=None,
         supports_command_name=False,
     ):
-        super().__init__(
-            master,
-            corner_radius=6,
-            border_width=1,
-            border_color=("gray80", "gray30"),
-            fg_color="transparent",
-        )
+        super().__init__(master, fg_color="transparent")
 
         self.event_config = event
         self.on_change = on_change
         self.on_preview = on_preview
         self.supports_command_name = supports_command_name
         self.fields = {}
-        self.expanded = False
 
-        # Header
-        self.header = ctk.CTkFrame(
-            self,
-            fg_color="transparent",
-            cursor="hand2",
-        )
-        # A smaller gap would cover the rounded corners of the card border
-        self.header.pack(fill="x", padx=2, pady=2)
-
-        self.enabled_variable = ctk.BooleanVar(value=event.enabled)
-
-        checkbox = ctk.CTkCheckBox(
-            self.header,
-            text="",
-            width=24,
-            variable=self.enabled_variable,
-            command=self._notify,
-        )
-        checkbox.pack(side="left", padx=(17, 5), pady=8)
-
-        # Separate from the checkbox, so clicking it opens the card
-        title_label = ctk.CTkLabel(self.header, text=title, cursor="hand2")
-        title_label.pack(side="left")
-
-        self.expand_icon = ctk.CTkLabel(
-            self.header,
-            text="",
-            image=chevron_down_icon,
-            width=28,
-            cursor="hand2",
-        )
-        self.expand_icon.pack(side="right", padx=(0, 12), pady=8)
-
-        for widget in (self.header, title_label, self.expand_icon):
-            widget.bind("<Button-1>", lambda _: self.toggle())
-
-        # The mouse leaves the row when it moves onto a widget inside it,
-        # so every widget has to keep the row highlighted
-        for widget in (self.header, checkbox, title_label, self.expand_icon):
-            widget.bind(
-                "<Enter>",
-                lambda _: self._set_highlight(True),
-            )
-            widget.bind(
-                "<Leave>",
-                lambda _: self._set_highlight(False),
-            )
-
-        # Expandable content
-        # The solid color covers the card highlight and stops it from redrawing
-        # all the settings inside, which would make hovering slow
-        self.panel = ctk.CTkFrame(
-            self,
-            corner_radius=0,
-            fg_color=self.cget("bg_color"),
-        )
-
-        self.body = ctk.CTkFrame(self.panel, fg_color="transparent")
-        self.body.pack(fill="x", padx=12, pady=(0, 10))
+        self.grid_columnconfigure((0, 1), weight=1, uniform="fields")
 
         ctk.CTkLabel(
-            self.body,
+            self,
             text=description,
             text_color="gray60",
             font=ctk.CTkFont(size=11),
             anchor="w",
-        ).pack(fill="x", pady=(0, 10))
+        ).grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 5))
 
         hints = [STRESS_HINT]
 
@@ -154,7 +144,7 @@ class TTSEventCard(ctk.CTkFrame):
         self._add_field(
             "phrase",
             TextField(
-                self.body,
+                self,
                 label="Текст повідомлення",
                 hints=hints,
                 stress_button=True,
@@ -170,7 +160,7 @@ class TTSEventCard(ctk.CTkFrame):
         self._add_field(
             "speaker_id",
             DropdownField(
-                self.body,
+                self,
                 label="Голос",
                 options=SPEAKER_OPTIONS,
                 help_text=(
@@ -183,7 +173,7 @@ class TTSEventCard(ctk.CTkFrame):
         self._add_field(
             "speed",
             SliderField(
-                self.body,
+                self,
                 label="Швидкість",
                 minimum=0.5,
                 maximum=2.0,
@@ -199,7 +189,7 @@ class TTSEventCard(ctk.CTkFrame):
         self._add_field(
             "volume",
             SliderField(
-                self.body,
+                self,
                 label="Гучність",
                 minimum=0.0,
                 maximum=3.0,
@@ -215,7 +205,7 @@ class TTSEventCard(ctk.CTkFrame):
         self._add_field(
             "num_steps",
             SliderField(
-                self.body,
+                self,
                 label="Якість синтезу (кроки)",
                 minimum=4,
                 maximum=16,
@@ -230,45 +220,23 @@ class TTSEventCard(ctk.CTkFrame):
         )
 
         self.preview_button = ctk.CTkButton(
-            self.body,
+            self.fields["phrase"].row,
             image=volume_icon,
             text=PREVIEW_TEXT,
-            height=34,
+            height=28,
             fg_color=("gray80", "#343434"),
             hover_color=("gray70", "#454545"),
             text_color=("gray10", "white"),
             command=self.preview,
         )
-        self.preview_button.pack(anchor="w", pady=(12, 5))
+        # The gap separates it from the stress button, which edits the text
+        self.preview_button.pack(side="left", padx=(24, 0))
 
-    def get_event(self):
+    def get_event(self, enabled):
         return replace(
             self.event_config,
-            enabled=self.enabled_variable.get(),
+            enabled=enabled,
             **{key: field.get() for key, field in self.fields.items()},
-        )
-
-    def is_valid(self):
-        event = self.get_event()
-
-        return bool(event.phrase) or not event.enabled
-
-    def toggle(self):
-        self.expanded = not self.expanded
-
-        if self.expanded:
-            self.panel.pack(fill="x", padx=2, pady=(0, 2))
-        else:
-            self.panel.pack_forget()
-
-        self.expand_icon.configure(
-            image=chevron_up_icon if self.expanded else chevron_down_icon
-        )
-
-    def _set_highlight(self, active):
-        """Highlight the card. The settings of an open card cover their part."""
-        self.configure(
-            fg_color=HEADER_HOVER_COLOR if active else "transparent"
         )
 
     def preview(self):
@@ -276,7 +244,7 @@ class TTSEventCard(ctk.CTkFrame):
         if self.on_preview is None or not self.fields["phrase"].get():
             return
 
-        event = self.get_event()
+        event = self.get_event(enabled=True)
 
         if self.supports_command_name:
             event = replace(
@@ -312,12 +280,94 @@ class TTSEventCard(ctk.CTkFrame):
             self.preview_button.configure(text=text, state=state)
 
     def _add_field(self, key, field):
+        row, column, columnspan = self.LAYOUT[key]
+
         field.set(getattr(self.event_config, key))
-        field.on_change = self._notify
-        field.pack(fill="x", pady=(0, 10))
+        field.on_change = self.on_change
+        field.grid(
+            row=row,
+            column=column,
+            columnspan=columnspan,
+            sticky="new",
+            padx=(0 if column == 0 else 10, 0),
+            pady=(0, 10),
+        )
 
         self.fields[key] = field
 
-    def _notify(self):
-        if self.on_change is not None:
-            self.on_change()
+
+class TTSSettings(ctk.CTkFrame):
+    """List of events on the left, settings of the selected one on the right."""
+
+    def __init__(self, master, titles, events, on_change, on_preview=None):
+        """titles: event name -> title and description."""
+        super().__init__(
+            master,
+            corner_radius=6,
+            border_width=1,
+            border_color=BORDER_COLOR,
+            fg_color="transparent",
+        )
+
+        self.rows = {}
+        self.panels = {}
+
+        self.grid_columnconfigure(2, weight=1)
+
+        event_list = ctk.CTkFrame(self, fg_color="transparent")
+        event_list.grid(row=0, column=0, sticky="n", padx=8, pady=8)
+
+        ctk.CTkFrame(
+            self,
+            width=1,
+            height=1,
+            corner_radius=0,
+            fg_color=BORDER_COLOR,
+        ).grid(row=0, column=1, sticky="ns", pady=1)
+
+        for name, (title, description) in titles.items():
+            row = TTSEventRow(
+                event_list,
+                title=title,
+                enabled=events[name].enabled,
+                on_select=lambda name=name: self.select(name),
+                on_change=on_change,
+            )
+            row.pack(fill="x", pady=1)
+
+            panel = TTSEventPanel(
+                self,
+                description=description,
+                event=events[name],
+                on_change=on_change,
+                on_preview=on_preview,
+                supports_command_name=name == COMMAND_EVENT,
+            )
+
+            self.rows[name] = row
+            self.panels[name] = panel
+
+        self.select(next(iter(titles)))
+
+    def select(self, selected_name):
+        for name, row in self.rows.items():
+            row.set_selected(name == selected_name)
+
+        # Hidden panels keep their unsaved changes
+        for name, panel in self.panels.items():
+            if name == selected_name:
+                panel.grid(row=0, column=2, sticky="new", padx=14, pady=10)
+            else:
+                panel.grid_forget()
+
+    def get_events(self):
+        return {
+            name: panel.get_event(self.rows[name].is_enabled())
+            for name, panel in self.panels.items()
+        }
+
+    def is_valid(self):
+        return all(
+            event.phrase or not event.enabled
+            for event in self.get_events().values()
+        )

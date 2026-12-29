@@ -141,15 +141,16 @@ class TextField(SettingField):
 
         self._add_label(label, help_text)
 
-        row = ctk.CTkFrame(self, fg_color="transparent")
-        row.pack(fill="x")
+        # More buttons can be added to the right of the entry
+        self.row = ctk.CTkFrame(self, fg_color="transparent")
+        self.row.pack(fill="x")
 
-        self.entry = UnderlinedEntry(row, font_size=14)
+        self.entry = UnderlinedEntry(self.row, font_size=14)
         self.entry.pack(side="left", fill="x", expand=True)
 
         if stress_button:
             ctk.CTkButton(
-                row,
+                self.row,
                 text=f"а{STRESS_MARK}",
                 width=32,
                 height=28,
@@ -157,7 +158,7 @@ class TextField(SettingField):
                 hover_color=("gray70", "#454545"),
                 text_color=("gray10", "white"),
                 command=self.insert_stress_mark,
-            ).pack(side="right", padx=(8, 0))
+            ).pack(side="left", padx=(8, 0))
 
         # Short notes, always visible below the entry
         for index, hint in enumerate(hints):
